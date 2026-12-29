@@ -77,7 +77,7 @@ export function AtsScorecard({ evaluation }: AtsScorecardProps) {
         </div>
 
         {/* Circular Gauge / Badge */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem', background: 'rgba(0,0,0,0.3)', padding: '0.85rem 1.5rem', borderRadius: 'var(--radius-md)', border: `1px solid ${scoreColor}40` }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem', background: 'var(--color-surface-hover)', padding: '0.85rem 1.5rem', borderRadius: 'var(--radius-md)', border: `1px solid ${scoreColor}40` }}>
           <div style={{ textAlign: 'center' }}>
             <div style={{ fontSize: '2.5rem', fontWeight: 800, color: scoreColor, lineHeight: 1 }}>
               {overall}<span style={{ fontSize: '1.2rem', color: 'var(--color-text-muted)', fontWeight: 500 }}>/100</span>
@@ -92,7 +92,7 @@ export function AtsScorecard({ evaluation }: AtsScorecardProps) {
       {/* Sub-Score Breakdown Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem', marginBottom: '2rem' }}>
         {/* Parsing Compatibility */}
-        <div style={{ background: 'rgba(255,255,255,0.02)', padding: '1.2rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
+        <div style={{ background: 'var(--color-surface-hover)', padding: '1.2rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
           <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', marginBottom: '0.35rem' }}>
             Parsing Compatibility (35%)
           </div>
@@ -105,7 +105,7 @@ export function AtsScorecard({ evaluation }: AtsScorecardProps) {
         </div>
 
         {/* Job Match */}
-        <div style={{ background: 'rgba(255,255,255,0.02)', padding: '1.2rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
+        <div style={{ background: 'var(--color-surface-hover)', padding: '1.2rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
           <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', marginBottom: '0.35rem' }}>
             Job Match Alignment (40%)
           </div>
@@ -118,7 +118,7 @@ export function AtsScorecard({ evaluation }: AtsScorecardProps) {
         </div>
 
         {/* Factual Grounding */}
-        <div style={{ background: 'rgba(255,255,255,0.02)', padding: '1.2rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
+        <div style={{ background: 'var(--color-surface-hover)', padding: '1.2rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
           <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', marginBottom: '0.35rem' }}>
             Factual Grounding (25%)
           </div>
@@ -132,7 +132,7 @@ export function AtsScorecard({ evaluation }: AtsScorecardProps) {
       </div>
 
       {/* Keywords Alignment Section */}
-      <div style={{ marginBottom: '2rem', background: 'rgba(0,0,0,0.2)', padding: '1.5rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
+      <div style={{ marginBottom: '2rem', background: 'var(--color-surface-hover)', padding: '1.5rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
         <h3 style={{ fontSize: '1.05rem', fontWeight: 600, marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
           <span>🎯</span> Key Skill & Technology Alignment
         </h3>

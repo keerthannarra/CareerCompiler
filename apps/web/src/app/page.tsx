@@ -13,6 +13,11 @@ export default function Home() {
 
   const handleUpload = async () => {
     if (!file) return;
+
+    if (!file.name.toLowerCase().endsWith('.pdf')) {
+      setError('Please select a PDF file.');
+      return;
+    }
     
     setIsUploading(true);
     setError(null);
@@ -28,7 +33,14 @@ export default function Home() {
       });
 
       if (!response.ok) {
-        throw new Error(`Upload failed: ${response.statusText}`);
+        let message = `Upload failed (${response.status})`;
+        try {
+          const details = await response.json();
+          if (details.detail) message = details.detail;
+        } catch {
+          // Keep the status-based message when the API does not return JSON.
+        }
+        throw new Error(message);
       }
 
       const data = await response.json();
@@ -44,25 +56,25 @@ export default function Home() {
   };
 
   return (
-    <div className="container animate-fade-in" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 'calc(100vh - 120px)' }}>
-      <div style={{ textAlign: 'center', maxWidth: '600px', marginBottom: '3rem' }}>
-        <h1 style={{ fontSize: '3rem', fontWeight: 700, marginBottom: '1rem', lineHeight: 1.1 }}>
-          Engineer Your <br/><span className="text-gradient">Perfect Resume</span>
+    <div className="container home-page animate-fade-in">
+      <section className="home-content">
+        <div className="eyebrow">AI-powered resume tailoring</div>
+        <h1 className="home-title">
+          Build a stronger resume for <span className="text-gradient">every role</span>
         </h1>
-        <p style={{ fontSize: '1.1rem', color: 'var(--color-text-muted)' }}>
-          Upload your master resume PDF. Our AI will analyze your experience and generate a tailored, ATS-friendly document for any job description.
+        <p className="home-description">
+          Upload your master resume. CareerCompiler aligns it to a target job and produces a clear, ATS-friendly document grounded in your experience.
         </p>
-      </div>
 
-      <div style={{ width: '100%', maxWidth: '600px' }}>
+        <div className="upload-panel">
         <Dropzone 
           onFileAccepted={setFile} 
           isLoading={isUploading} 
         />
         
         {file && (
-          <div className="glass-panel animate-fade-in" style={{ marginTop: '1.5rem', padding: '1rem 1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+          <div className="selected-file animate-fade-in">
+            <div className="selected-file-details">
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--color-primary)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                 <polyline points="14 2 14 8 20 8" />
@@ -71,8 +83,8 @@ export default function Home() {
                 <polyline points="10 9 9 9 8 9" />
               </svg>
               <div>
-                <div style={{ fontWeight: 500 }}>{file.name}</div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>{(file.size / 1024 / 1024).toFixed(2)} MB</div>
+                <div className="selected-file-name">{file.name}</div>
+                <div className="selected-file-size">{(file.size / 1024 / 1024).toFixed(2)} MB</div>
               </div>
             </div>
             <Button onClick={handleUpload} isLoading={isUploading}>
@@ -90,7 +102,8 @@ export default function Home() {
             {error}
           </div>
         )}
-      </div>
+        </div>
+      </section>
     </div>
   );
 }

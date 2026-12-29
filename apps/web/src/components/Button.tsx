@@ -26,13 +26,14 @@ export const Button: React.FC<ButtonProps> = ({
     justifyContent: 'center',
     gap: '0.5rem',
     fontFamily: 'var(--font-sans)',
+    letterSpacing: '-0.01em',
   };
 
   const variants: Record<string, React.CSSProperties> = {
     primary: {
-      background: 'linear-gradient(135deg, var(--color-primary), var(--color-secondary))',
+      background: 'var(--color-primary)',
       color: '#fff',
-      boxShadow: '0 4px 14px 0 rgba(139, 92, 246, 0.39)',
+      boxShadow: 'var(--shadow-sm)',
     },
     secondary: {
       background: 'var(--color-surface)',
@@ -53,8 +54,7 @@ export const Button: React.FC<ButtonProps> = ({
       onMouseOver={(e) => {
         if (props.disabled || isLoading) return;
         if (variant === 'primary') {
-          e.currentTarget.style.transform = 'translateY(-1px)';
-          e.currentTarget.style.boxShadow = '0 6px 20px rgba(139, 92, 246, 0.5)';
+          e.currentTarget.style.background = 'var(--color-primary-hover)';
         } else {
           e.currentTarget.style.background = 'var(--color-surface-hover)';
         }
@@ -62,8 +62,7 @@ export const Button: React.FC<ButtonProps> = ({
       onMouseOut={(e) => {
         if (props.disabled || isLoading) return;
         if (variant === 'primary') {
-          e.currentTarget.style.transform = 'translateY(0)';
-          e.currentTarget.style.boxShadow = '0 4px 14px 0 rgba(139, 92, 246, 0.39)';
+          e.currentTarget.style.background = 'var(--color-primary)';
         } else {
           e.currentTarget.style.background = variants[variant].background as string;
         }

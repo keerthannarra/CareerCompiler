@@ -95,6 +95,16 @@ async def test_upload_requires_pdf_file(client):
 
 
 @pytest.mark.anyio
+async def test_upload_accepts_pdf_extension_case_insensitively(client):
+    response = await client.post(
+        "/api/v1/master-resumes",
+        files={"pdf_file": ("resume.PDF", MINIMAL_PDF, "application/pdf")},
+        data={"display_name": "Test Resume"},
+    )
+    assert response.status_code == 201, response.text
+
+
+@pytest.mark.anyio
 async def test_upload_rejects_empty_file(client):
     """Must reject empty files or non-pdf."""
     response = await client.post(

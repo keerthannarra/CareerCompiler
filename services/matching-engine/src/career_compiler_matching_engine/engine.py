@@ -30,6 +30,11 @@ class MatchingEngine:
     def __init__(self):
         self.llm = get_llm_client()
 
+def _truncate(value: Any, limit: int) -> str:
+    text = str(value)
+    return text if len(text) <= limit else text[:limit].rstrip() + "..."
+
+
 def _compact_job_description(jd: Any) -> str:
     if not jd:
         return "No job description provided."
@@ -58,10 +63,10 @@ def _compact_job_description(jd: Any) -> str:
             if isinstance(resps, list):
                 parts.append("Responsibilities:\n" + "\n".join(f"- {r}" for r in resps[:10]))
         if parts:
-            return "\n".join(parts)
+            return _truncate("\n".join(parts), 2200)
         if jd.get("raw_text"):
-            return str(jd["raw_text"])[:2000]
-    return str(jd)[:2000]
+            return _truncate(jd["raw_text"], 2200)
+    return _truncate(jd, 2200)
 
 
 def _compact_canonical_profile(profile: Any) -> str:
@@ -93,8 +98,8 @@ def _compact_canonical_profile(profile: Any) -> str:
     for sec in sections:
         title = sec.get("name") or sec.get("title") or "Section"
         entries = sec.get("entries") or sec.get("items") or []
-        sec_lines = [f"\n### {title}"]
-        for ent in entries[:8]:
+        sec_lines = [f"\n### {_truncate(title, 80)}"]
+        for ent in entries[:4]:
             if isinstance(ent, str):
                 sec_lines.append(f"- {ent}")
             elif isinstance(ent, dict):
@@ -110,15 +115,14 @@ def _compact_canonical_profile(profile: Any) -> str:
                 
                 bullets = ent.get("bullets") or ent.get("description") or []
                 if isinstance(bullets, list):
-                    for b in bullets[:8]:
+                    for b in bullets[:4]:
                         text = b.get("text") if isinstance(b, dict) else str(b)
                         if text:
-                            sec_lines.append(f"  - {text}")
+                            sec_lines.append(f"  - {_truncate(text, 320)}")
                 elif isinstance(bullets, str):
-                    sec_lines.append(f"  - {bullets}")
+                    sec_lines.append(f"  - {_truncate(bullets, 320)}")
         parts.append("\n".join(sec_lines))
-
-    return "\n".join(parts) if parts else str(profile)[:4000]
+    return _truncate("\n".join(parts), 5000) if parts else str(profile)[:4000]
 
 
 class MatchingEngine:

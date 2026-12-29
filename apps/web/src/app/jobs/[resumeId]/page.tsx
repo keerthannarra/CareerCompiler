@@ -69,7 +69,7 @@ export default function JobContextPage({ params }: { params: Promise<{ resumeId:
           style={{
             width: '100%',
             height: '300px',
-            background: 'rgba(0,0,0,0.2)',
+            background: '#fbfcfd',
             border: '1px solid var(--color-border)',
             borderRadius: 'var(--radius-sm)',
             padding: '1rem',

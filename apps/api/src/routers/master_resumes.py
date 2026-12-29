@@ -62,7 +62,7 @@ async def upload_master_resume(
     storage = get_file_storage()
     user_id_str = str(current_user.id)
 
-    if not (pdf_file.filename or "").endswith(".pdf"):
+    if not (pdf_file.filename or "").lower().endswith(".pdf"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Primary file must be a .pdf file",

@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import logging
 import os
+import re
+from pathlib import Path
 from typing import Any, Optional, Type, TypeVar
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -41,10 +43,33 @@ DEFAULT_FAST_MODEL = "llama-3.1-8b-instant"
 DEFAULT_TEMPERATURE = 0.1   # low temperature for factual, deterministic outputs
 DEFAULT_MAX_TOKENS = 4096
 MAX_RETRIES = 3
+DEFAULT_RATE_LIMIT_RETRY_SECONDS = 30
 
 
 class LLMError(Exception):
     """Raised when LLM call fails after all retries."""
+
+
+class RateLimitError(LLMError):
+    """Raised when the provider reports a temporary token or request limit."""
+
+    def __init__(self, message: str, retry_after: float = DEFAULT_RATE_LIMIT_RETRY_SECONDS):
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+def _retry_after_seconds(exc: Exception) -> float:
+    match = re.search(r"try again in ([0-9]+(?:\.[0-9]+)?)s", str(exc), re.IGNORECASE)
+    if match:
+        return float(match.group(1)) + 1
+    return DEFAULT_RATE_LIMIT_RETRY_SECONDS
+
+
+def _raise_provider_error(exc: Exception) -> None:
+    message = str(exc)
+    if "429" in message or "rate_limit_exceeded" in message.lower():
+        raise RateLimitError(message, _retry_after_seconds(exc)) from exc
+    raise LLMError(message) from exc
 
 
 class GroqClient:
@@ -72,24 +97,31 @@ class GroqClient:
             model=primary_model,
             temperature=temperature,
             max_tokens=max_tokens,
+            max_retries=1,
         )
         self._fast_llm = ChatGroq(
             api_key=api_key,
             model=fast_model,
             temperature=temperature,
             max_tokens=max_tokens,
+            max_retries=1,
         )
 
     @classmethod
     def from_env(cls) -> "GroqClient":
         """Create client from environment variables."""
         try:
-            from dotenv import load_dotenv, find_dotenv
-            load_dotenv(find_dotenv())
+            from dotenv import load_dotenv
+
+            explicit_env_file = os.getenv("ENV_FILE")
+            cwd_env_file = Path.cwd() / ".env"
+            dotenv_path = Path(explicit_env_file) if explicit_env_file else cwd_env_file
+            if dotenv_path.is_file():
+                load_dotenv(dotenv_path=dotenv_path)
         except ImportError:
             pass
             
-        api_key = os.environ.get("GROQ_API_KEY")
+        api_key = os.getenv("GROQ_API_KEY")
         if not api_key:
             raise EnvironmentError("GROQ_API_KEY environment variable is not set")
         return cls(
@@ -130,7 +162,7 @@ class GroqClient:
             return response.content
         except Exception as exc:
             logger.error("Groq chat failed: %s", exc)
-            raise LLMError(f"LLM call failed: {exc}") from exc
+            _raise_provider_error(exc)
 
     @retry(
         retry=retry_if_exception_type(Exception),
@@ -152,7 +184,7 @@ class GroqClient:
             return response.content
         except Exception as exc:
             logger.error("Groq async chat failed: %s", exc)
-            raise LLMError(f"LLM async call failed: {exc}") from exc
+            _raise_provider_error(exc)
 
     def structured_chat(
         self,
@@ -178,7 +210,7 @@ class GroqClient:
             return schema(**parsed_dict)
         except Exception as exc:
             logger.error("Groq structured chat failed: %s", exc)
-            raise LLMError(f"Structured LLM call failed: {exc}") from exc
+            _raise_provider_error(exc)
 
     async def astructured_chat(
         self,
@@ -201,7 +233,7 @@ class GroqClient:
             return schema(**parsed_dict)
         except Exception as exc:
             logger.error("Groq async structured chat failed: %s", exc)
-            raise LLMError(f"Async structured LLM call failed: {exc}") from exc
+            _raise_provider_error(exc)
 
     def health_check(self) -> dict[str, Any]:
         """

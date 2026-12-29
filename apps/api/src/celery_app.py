@@ -136,6 +136,7 @@ def task_analyze_job(self, job_id: str, user_id: str):
                 # Log error
                 import logging
                 logging.error(f"Failed to analyze job: {e}")
+                raise
 
     asyncio.run(_analyze())
     return {"status": "complete", "job_id": job_id}
@@ -194,10 +195,16 @@ def task_generate_tailoring_plan(self, plan_id: str):
                 }
                 await session.commit()
             except Exception as e:
+                from groq_client import RateLimitError
+
+                if isinstance(e, RateLimitError):
+                    raise self.retry(exc=e, countdown=e.retry_after, max_retries=3)
+
                 plan.status = "failed"
                 await session.commit()
                 import logging
                 logging.error(f"Failed to generate tailoring plan: {e}")
+                raise
 
     asyncio.run(_generate())
     return {"status": "complete", "plan_id": plan_id}

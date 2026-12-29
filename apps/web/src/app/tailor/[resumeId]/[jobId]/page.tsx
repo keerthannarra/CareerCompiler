@@ -58,9 +58,13 @@ export default function TailorDashboard({ params }: { params: Promise<{ resumeId
         let isJobReady = false;
 
         while ((!isResumeReady || !isJobReady) && isMounted) {
-          if (!isResumeReady) {
-            const res = await fetch(`/api/master-resumes/${resumeId}`);
-            const data = await res.json();
+          const [resumeResponse, jobResponse] = await Promise.all([
+            isResumeReady ? null : fetch(`/api/master-resumes/${resumeId}`),
+            isJobReady ? null : fetch(`/api/job-descriptions/${jobId}`),
+          ]);
+
+          if (resumeResponse) {
+            const data = await resumeResponse.json();
             const profileStatus = data.canonical_profile?.status;
             if (profileStatus === 'complete') {
               isResumeReady = true;
@@ -70,9 +74,8 @@ export default function TailorDashboard({ params }: { params: Promise<{ resumeId
             }
           }
 
-          if (!isJobReady) {
-            const res = await fetch(`/api/job-descriptions/${jobId}`);
-            const data = await res.json();
+          if (jobResponse) {
+            const data = await jobResponse.json();
             if (data.status === 'complete') {
               isJobReady = true;
               updateStep('job', 'complete', 'Job requirements extracted');

@@ -52,28 +52,28 @@ export default function DocsPage() {
       <div className="glass-panel" style={{ padding: '2rem', marginBottom: '2.5rem' }}>
         <h2 style={{ fontSize: '1.4rem', fontWeight: 600, marginBottom: '1rem' }}>End-to-End Pipeline Flow</h2>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', color: 'var(--color-text-muted)', fontSize: '0.95rem' }}>
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem', padding: '1rem', background: 'rgba(255,255,255,0.02)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem', padding: '1rem', background: 'var(--color-surface-hover)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
             <span style={{ fontWeight: 700, color: 'var(--color-primary)', minWidth: '80px' }}>Step 1:</span>
             <div>
               <strong style={{ color: 'var(--color-text)' }}>Master Resume Parsing</strong> — PDF is parsed and extracted using Groq LLaMA 3.3 (<code>llama-3.3-70b-versatile</code>) into a structured Canonical Profile with source tracking.
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem', padding: '1rem', background: 'rgba(255,255,255,0.02)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem', padding: '1rem', background: 'var(--color-surface-hover)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
             <span style={{ fontWeight: 700, color: 'var(--color-primary)', minWidth: '80px' }}>Step 2:</span>
             <div>
               <strong style={{ color: 'var(--color-text)' }}>Job Context Extraction</strong> — Job description text is analyzed into required technical competencies, seniority signals, and key responsibilities.
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem', padding: '1rem', background: 'rgba(255,255,255,0.02)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem', padding: '1rem', background: 'var(--color-surface-hover)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
             <span style={{ fontWeight: 700, color: 'var(--color-primary)', minWidth: '80px' }}>Step 3:</span>
             <div>
               <strong style={{ color: 'var(--color-text)' }}>Semantic Matching & Tailoring</strong> — The candidate evidence graph is aligned with the job context. Tailored bullet suggestions are generated for candidate review.
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem', padding: '1rem', background: 'rgba(255,255,255,0.02)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem', padding: '1rem', background: 'var(--color-surface-hover)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
             <span style={{ fontWeight: 700, color: 'var(--color-primary)', minWidth: '80px' }}>Step 4:</span>
             <div>
               <strong style={{ color: 'var(--color-text)' }}>Document Compilation</strong> — Approved changes are injected into our high-fidelity layout template and compiled into an ATS-parseable PDF.
@@ -123,7 +123,7 @@ export default function DocsPage() {
           </table>
         </div>
 
-        <div style={{ marginTop: '1.25rem', padding: '1rem', background: 'rgba(0,0,0,0.3)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)', fontFamily: 'monospace', fontSize: '0.85rem' }}>
+        <div style={{ marginTop: '1.25rem', padding: '1rem', background: 'var(--color-surface-hover)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)', fontFamily: 'monospace', fontSize: '0.85rem' }}>
           <span style={{ color: 'var(--color-text-muted)' }}># Command to launch the Celery worker:</span><br/>
           celery -A src.celery_app worker --pool=solo --loglevel=info
         </div>
