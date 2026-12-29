@@ -1,83 +1,134 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { Button } from '../../components/Button';
+import { Dropzone } from '../../components/Dropzone';
 
-type MasterResumeItem = {
+type MasterResume = {
   id: string;
   display_name: string;
   created_at: string;
   profile_status: string;
 };
 
-type CompiledDocumentItem = {
+type DocumentItem = {
   id: string;
-  status: string;
-  created_at: string;
   master_resume_id: string | null;
-  master_resume_title: string;
-  job_id: string | null;
-  job_title: string;
-  ats_score: number | null;
-  has_pdf: boolean;
 };
 
-export default function OptimizationHistoryPage() {
-  const [masterResumes, setMasterResumes] = useState<MasterResumeItem[]>([]);
-  const [documents, setDocuments] = useState<CompiledDocumentItem[]>([]);
+export default function ResumeManagementPage() {
+  const [resumes, setResumes] = useState<MasterResume[]>([]);
+  const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('all');
-  const [sort, setSort] = useState('newest');
-  const [activeTab, setActiveTab] = useState<'history' | 'resumes'>('history');
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<'recent' | 'name'>('recent');
 
-  const fetchData = async () => {
+  const fetchResumes = async () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const [mastersResponse, documentsResponse] = await Promise.all([
+      const [resumeResponse, documentResponse] = await Promise.all([
         fetch('/api/master-resumes'),
         fetch('/api/documents'),
       ]);
-      if (!mastersResponse.ok || !documentsResponse.ok) throw new Error('History request failed.');
-      setMasterResumes(await mastersResponse.json());
-      setDocuments(await documentsResponse.json());
+      if (!resumeResponse.ok || !documentResponse.ok) throw new Error('Unable to load resumes.');
+      setResumes(await resumeResponse.json());
+      setDocuments(await documentResponse.json());
     } catch (error) {
-      console.error('Failed to load optimization history', error);
-      setLoadError('We could not load your optimization history. Please try again.');
+      console.error('Failed to load resumes', error);
+      setLoadError('We could not load your resume library. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => { fetchResumes(); }, []);
 
-  const visibleDocuments = useMemo(() => {
+  const optimizationCounts = useMemo(() => {
+    return documents.reduce<Record<string, number>>((counts, document) => {
+      if (document.master_resume_id) counts[document.master_resume_id] = (counts[document.master_resume_id] || 0) + 1;
+      return counts;
+    }, {});
+  }, [documents]);
+
+  const visibleResumes = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return [...documents]
-      .filter((document) => {
-        const matchesSearch = !query || [document.job_title, document.master_resume_title].some((value) => value?.toLowerCase().includes(query));
-        const matchesStatus = status === 'all' || document.status === status;
-        return matchesSearch && matchesStatus;
-      })
-      .sort((a, b) => {
-        const difference = new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-        return sort === 'oldest' ? -difference : difference;
-      });
-  }, [documents, search, sort, status]);
+    return [...resumes]
+      .filter((resume) => !query || resume.display_name.toLowerCase().includes(query))
+      .sort((a, b) => sort === 'name'
+        ? a.display_name.localeCompare(b.display_name)
+        : new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  }, [resumes, search, sort]);
 
-  const deleteDocument = async (id: string) => {
-    if (!confirm('Delete this optimization? This cannot be undone.')) return;
-    setDeletingId(id);
+  const validateFile = (candidate: File) => {
+    if (!candidate.name.toLowerCase().endsWith('.pdf')) {
+      setUploadError('Choose a PDF resume.');
+      return;
+    }
+    if (candidate.size > 50 * 1024 * 1024) {
+      setUploadError('This resume exceeds the 50 MB limit.');
+      return;
+    }
+    setUploadError(null);
+    setFile(candidate);
+  };
+
+  const uploadResume = () => {
+    if (!file || uploading) return;
+    setUploading(true);
+    setUploadProgress(0);
+    setUploadError(null);
+
+    const formData = new FormData();
+    formData.append('pdf_file', file);
+    formData.append('display_name', file.name);
+
+    const request = new XMLHttpRequest();
+    request.open('POST', '/api/master-resumes');
+    request.upload.addEventListener('progress', (event) => {
+      if (event.lengthComputable) setUploadProgress(Math.round((event.loaded / event.total) * 100));
+    });
+    request.addEventListener('load', () => {
+      setUploading(false);
+      if (request.status >= 200 && request.status < 300) {
+        setUploadOpen(false);
+        setFile(null);
+        setUploadProgress(0);
+        fetchResumes();
+      } else {
+        let message = 'Upload failed. Please try again.';
+        try {
+          const response = JSON.parse(request.responseText);
+          if (response.detail) message = response.detail;
+        } catch {}
+        setUploadError(message);
+      }
+    });
+    request.addEventListener('error', () => {
+      setUploading(false);
+      setUploadError('Upload failed. Check your connection and try again.');
+    });
+    request.send(formData);
+  };
+
+  const deleteResume = async (resume: MasterResume) => {
+    if (!confirm(`Delete "${resume.display_name}"? Its linked optimizations will also be deleted.`)) return;
+    setDeletingId(resume.id);
     try {
-      const response = await fetch(`/api/documents/${id}`, { method: 'DELETE' });
+      const response = await fetch(`/api/master-resumes/${resume.id}`, { method: 'DELETE' });
       if (!response.ok) throw new Error('Delete failed');
-      setDocuments((current) => current.filter((document) => document.id !== id));
+      setResumes((current) => current.filter((item) => item.id !== resume.id));
     } catch (error) {
-      console.error('Failed to delete optimization', error);
-      alert('Could not delete this optimization. Please try again.');
+      console.error('Failed to delete resume', error);
+      alert('Could not delete this resume. Please try again.');
     } finally {
       setDeletingId(null);
     }
@@ -90,120 +141,145 @@ export default function OptimizationHistoryPage() {
   });
 
   return (
-    <div className="container history-page">
-      <header className="history-header">
+    <div className="resume-management-page">
+      <header className="resume-management-header">
         <div>
-          <span className="section-kicker">Your workspace</span>
-          <h1>Optimization History</h1>
-          <p>Find, review, download, or manage previous resume optimizations.</p>
+          <span className="section-kicker">Resume library</span>
+          <h1>My Resumes</h1>
+          <p>Store source PDFs once and reuse them when tailoring for a target role.</p>
         </div>
-        <a href="/"><Button>New Optimization</Button></a>
+        <Button onClick={() => setUploadOpen(true)}>Upload resume</Button>
       </header>
 
-      <div className="history-tabs" role="tablist" aria-label="Workspace views">
-        <button role="tab" aria-selected={activeTab === 'history'} onClick={() => setActiveTab('history')}>Optimization history ({documents.length})</button>
-        <button role="tab" aria-selected={activeTab === 'resumes'} onClick={() => setActiveTab('resumes')}>Master resumes ({masterResumes.length})</button>
-      </div>
-
       {loadError ? (
-        <section className="history-state" role="alert">
-          <h2>History unavailable</h2>
+        <section className="resume-empty" role="alert">
+          <h2>Resume library unavailable</h2>
           <p>{loadError}</p>
-          <Button variant="secondary" onClick={fetchData}>Try again</Button>
+          <Button variant="secondary" onClick={fetchResumes}>Try again</Button>
         </section>
       ) : loading ? (
-        <section className="history-loading" aria-label="Loading optimization history">
+        <section className="resume-loading" aria-label="Loading resumes">
           {[1, 2, 3].map((item) => <div key={item}><span /><span /><span /></div>)}
         </section>
-      ) : activeTab === 'history' ? (
-        documents.length === 0 ? (
-          <section className="history-state">
-            <div className="empty-icon" aria-hidden="true">↗</div>
-            <h2>Start your first optimization</h2>
-            <p>Upload a resume and add a target job to create your first tailored application.</p>
-            <a href="/"><Button>New Optimization</Button></a>
-          </section>
-        ) : (
-          <>
-            <div className="history-controls">
-              <label>
-                <span className="visually-hidden">Search optimizations</span>
-                <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search job or resume" />
-              </label>
-              <label>
-                <span>Status</span>
-                <select value={status} onChange={(event) => setStatus(event.target.value)}>
-                  <option value="all">All statuses</option>
-                  <option value="complete">Complete</option>
-                  <option value="pending">Pending</option>
-                  <option value="failed">Failed</option>
-                </select>
-              </label>
-              <label>
-                <span>Sort</span>
-                <select value={sort} onChange={(event) => setSort(event.target.value)}>
-                  <option value="newest">Newest first</option>
-                  <option value="oldest">Oldest first</option>
-                </select>
-              </label>
-            </div>
+      ) : resumes.length === 0 ? (
+        <section className="resume-empty resume-empty-hero">
+          <div className="resume-empty-preview" aria-hidden="true">
+            <div />
+            <span />
+            <span />
+            <span />
+          </div>
+          <h2>Upload your first resume</h2>
+          <p>Start with a PDF master resume. You can reuse it for every job-specific optimization.</p>
+          <Button onClick={() => setUploadOpen(true)}>Upload your first resume</Button>
+          <span>PDF only · Maximum 50 MB</span>
+        </section>
+      ) : (
+        <>
+          <div className="resume-library-toolbar">
+            <label className="resume-search">
+              <span className="sr-only">Search resumes</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" />
+              </svg>
+              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search resumes" />
+            </label>
+            <label className="resume-sort">
+              <span>Sort</span>
+              <select value={sort} onChange={(event) => setSort(event.target.value as 'recent' | 'name')}>
+                <option value="recent">Most recent</option>
+                <option value="name">Name A–Z</option>
+              </select>
+            </label>
+          </div>
 
-            {visibleDocuments.length === 0 ? (
-              <section className="history-state compact">
-                <h2>No matching optimizations</h2>
-                <p>Change your search or status filter to see more results.</p>
-                <Button variant="secondary" onClick={() => { setSearch(''); setStatus('all'); }}>Clear filters</Button>
-              </section>
-            ) : (
-              <section className="history-table" aria-label="Optimization history">
-                <div className="history-row history-table-head" aria-hidden="true">
-                  <span>Target role</span><span>Resume</span><span>Date</span><span>Status</span><span>Match</span><span>Actions</span>
-                </div>
-                {visibleDocuments.map((document) => (
-                  <article className="history-row" key={document.id}>
-                    <div className="history-target">
-                      <strong>{document.job_title || 'Target role'}</strong>
-                      <span>{document.master_resume_title}</span>
+          {visibleResumes.length === 0 ? (
+            <section className="resume-empty resume-search-empty">
+              <h2>No matching resumes</h2>
+              <p>Try a different name or clear your search.</p>
+              <Button variant="secondary" onClick={() => setSearch('')}>Clear search</Button>
+            </section>
+          ) : (
+            <section className="resume-card-grid" aria-label="Uploaded resumes">
+              {visibleResumes.map((resume) => (
+                <article className="resume-card" key={resume.id}>
+                  <div className="resume-card-preview" aria-hidden="true">
+                    <div className="resume-card-paper">
+                      <span className="resume-card-name" />
+                      <span className="resume-card-rule" />
+                      <span className="resume-card-line" />
+                      <span className="resume-card-line short" />
+                      <span className="resume-card-section" />
+                      <span className="resume-card-line" />
+                      <span className="resume-card-line short" />
+                      <span className="resume-card-section" />
+                      <span className="resume-card-line" />
                     </div>
-                    <span className="history-resume">{document.master_resume_title}</span>
-                    <time dateTime={document.created_at}>{formatDate(document.created_at)}</time>
-                    <span><span className={`status-pill ${document.status}`}>{document.status}</span></span>
-                    <span>{document.ats_score === null ? '—' : `${document.ats_score}%`}</span>
-                    <div className="history-actions">
-                      {document.master_resume_id && document.job_id && (
-                        <a href={`/tailor/${document.master_resume_id}/${document.job_id}`}>Open</a>
-                      )}
-                      {document.has_pdf && <a href={`/api/documents/${document.id}/download`} download>Download</a>}
-                      <button type="button" onClick={() => deleteDocument(document.id)} disabled={deletingId === document.id}>
-                        {deletingId === document.id ? 'Deleting…' : 'Delete'}
+                    <span className="resume-card-pdf">PDF</span>
+                  </div>
+                  <div className="resume-card-body">
+                    <div className="resume-card-title">
+                      <div>
+                        <h2 title={resume.display_name}>{resume.display_name}</h2>
+                        <span>Added {formatDate(resume.created_at)}</span>
+                      </div>
+                      <span className={`status-pill ${resume.profile_status}`}>{resume.profile_status}</span>
+                    </div>
+                    <div className="resume-card-meta">
+                      <span>{optimizationCounts[resume.id] || 0} optimization{optimizationCounts[resume.id] === 1 ? '' : 's'}</span>
+                      <span>Source resume</span>
+                    </div>
+                    <div className="resume-card-actions">
+                      <Link href={`/jobs/${resume.id}`} className="resume-card-primary">Optimize</Link>
+                      <Link href={`/resumes/${resume.id}/edit`}>Edit</Link>
+                      <button type="button" onClick={() => deleteResume(resume)} disabled={deletingId === resume.id}>
+                        {deletingId === resume.id ? 'Deleting…' : 'Delete'}
                       </button>
                     </div>
-                  </article>
-                ))}
-              </section>
-            )}
-          </>
-        )
-      ) : (
-        masterResumes.length === 0 ? (
-          <section className="history-state">
-            <h2>No master resumes</h2>
-            <p>Upload a resume to begin building your optimization history.</p>
-            <a href="/"><Button>Upload Resume</Button></a>
-          </section>
-        ) : (
-          <section className="master-list">
-            {masterResumes.map((resume) => (
-              <article key={resume.id}>
-                <div>
-                  <strong>{resume.display_name}</strong>
-                  <span>{resume.profile_status} · Added {formatDate(resume.created_at)}</span>
+                  </div>
+                </article>
+              ))}
+            </section>
+          )}
+        </>
+      )}
+
+      {uploadOpen && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget && !uploading) setUploadOpen(false);
+        }}>
+          <section className="upload-modal" role="dialog" aria-modal="true" aria-labelledby="upload-title">
+            <header>
+              <div>
+                <span className="section-kicker">Add to your library</span>
+                <h2 id="upload-title">Upload Resume</h2>
+              </div>
+              <button type="button" onClick={() => setUploadOpen(false)} disabled={uploading} aria-label="Close upload dialog">×</button>
+            </header>
+            {!file ? (
+              <Dropzone onFileAccepted={validateFile} isLoading={uploading} error={uploadError} />
+            ) : (
+              <div className="resume-file">
+                <div className="resume-file-icon" aria-hidden="true">PDF</div>
+                <div><strong>{file.name}</strong><span>{(file.size / 1024 / 1024).toFixed(2)} MB · PDF</span></div>
+                <div className="resume-file-actions">
+                  <button type="button" onClick={() => setFile(null)} disabled={uploading}>Remove</button>
                 </div>
-                <a href={`/jobs/${resume.id}`}><Button variant="secondary">Optimize for a job</Button></a>
-              </article>
-            ))}
+              </div>
+            )}
+            {uploading && (
+              <div className="upload-progress" aria-label={`Upload progress ${uploadProgress}%`}>
+                <div><span style={{ width: `${uploadProgress}%` }} /></div>
+                <small>{uploadProgress}% uploaded</small>
+              </div>
+            )}
+            {uploadError && <div className="inline-error" role="alert">{uploadError}</div>}
+            <footer>
+              <Button variant="secondary" onClick={() => setUploadOpen(false)} disabled={uploading}>Cancel</Button>
+              <Button onClick={uploadResume} isLoading={uploading} disabled={!file || uploading}>Upload Resume</Button>
+            </footer>
           </section>
-        )
+        </div>
       )}
     </div>
   );

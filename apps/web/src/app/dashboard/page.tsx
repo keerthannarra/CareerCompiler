@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { Button } from '../../components/Button';
 
 type MasterResume = {
@@ -12,6 +13,8 @@ type MasterResume = {
 
 type Document = {
   id: string;
+  master_resume_id: string | null;
+  job_id: string | null;
   job_title: string;
   master_resume_title: string;
   status: string;
@@ -20,114 +23,192 @@ type Document = {
   has_pdf: boolean;
 };
 
+function DocumentIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <path d="M14 2v6h6M8 13h8M8 17h6" />
+    </svg>
+  );
+}
+
 export default function DashboardPage() {
   const [masters, setMasters] = useState<MasterResume[]>([]);
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  useEffect(() => {
-    Promise.all([
-      fetch('/api/master-resumes'),
-      fetch('/api/documents'),
-    ]).then(async ([mastersResponse, documentsResponse]) => {
-      if (mastersResponse.ok) setMasters(await mastersResponse.json());
-      if (documentsResponse.ok) setDocuments(await documentsResponse.json());
-    }).catch((error) => console.error('Failed to load dashboard', error))
-      .finally(() => setLoading(false));
-  }, []);
+  const fetchDashboard = async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const [mastersResponse, documentsResponse] = await Promise.all([
+        fetch('/api/master-resumes'),
+        fetch('/api/documents'),
+      ]);
+      if (!mastersResponse.ok || !documentsResponse.ok) throw new Error('Unable to load dashboard data.');
+      setMasters(await mastersResponse.json());
+      setDocuments(await documentsResponse.json());
+    } catch (error) {
+      console.error('Failed to load dashboard', error);
+      setLoadError('We could not load your workspace. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { fetchDashboard(); }, []);
 
   const recentDocuments = [...documents]
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-    .slice(0, 5);
-
+    .slice(0, 4);
   const readyCount = documents.filter((document) => document.has_pdf).length;
+  const recentResume = [...masters].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
 
   return (
     <div className="dashboard-content">
-      <header className="dashboard-heading">
+      <header className="dashboard-welcome">
         <div>
-          <span className="section-kicker">Dashboard</span>
-          <h1>Welcome to CareerCompiler</h1>
-          <p>Optimize a resume for a specific role, review the match, and export a polished PDF.</p>
+          <span className="section-kicker">Your workspace</span>
+          <h1>Build a stronger resume for every role.</h1>
+          <p>Keep your source resumes organized, tailor a version for a target job, and export a polished PDF.</p>
         </div>
-        <a href="/"><Button>Optimize resume</Button></a>
+        <div className="dashboard-welcome-actions">
+          <Link href="/resumes" className="dashboard-secondary-action">View resumes</Link>
+          <Link href="/"><Button>Optimize resume</Button></Link>
+        </div>
       </header>
 
-      {loading ? (
-        <section className="dashboard-loading" aria-label="Loading dashboard">
-          <div className="loading-line wide" />
-          <div className="loading-line" />
-          <div className="loading-line" />
+      {loadError ? (
+        <section className="dashboard-error" role="alert">
+          <h2>Workspace unavailable</h2>
+          <p>{loadError}</p>
+          <Button variant="secondary" onClick={fetchDashboard}>Try again</Button>
         </section>
-      ) : documents.length === 0 ? (
-        <section className="dashboard-empty">
-          <div className="empty-icon" aria-hidden="true">
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-              <polyline points="14 2 14 8 20 8" />
-              <line x1="12" y1="11" x2="12" y2="17" />
-              <line x1="9" y1="14" x2="15" y2="14" />
-            </svg>
+      ) : loading ? (
+        <section className="dashboard-skeleton" aria-label="Loading workspace">
+          <div className="dashboard-skeleton-hero" />
+          <div className="dashboard-skeleton-grid">
+            <div /><div /><div />
           </div>
-          <h2>Optimize your first resume</h2>
-          <p>Start with your master resume, then add a job description to create your first tailored application.</p>
-          <a href="/"><Button>Upload a resume</Button></a>
-          <span>PDF resume · 3 simple steps · ATS-ready output</span>
+          <div className="dashboard-skeleton-panel" />
         </section>
       ) : (
-        <section className="dashboard-recent">
-          <div className="section-heading">
-            <div>
-              <h2>Recent optimization activity</h2>
-              <p>Your latest tailored applications and export status.</p>
+        <>
+          <section className="dashboard-summary" aria-label="Workspace overview">
+            <div className="dashboard-summary-card">
+              <span className="dashboard-summary-icon"><DocumentIcon /></span>
+              <span>Master resumes</span>
+              <strong>{masters.length}</strong>
+              <Link href="/resumes">Manage library</Link>
             </div>
-            <a href="/resumes">View all</a>
-          </div>
+            <div className="dashboard-summary-card">
+              <span className="dashboard-summary-icon dashboard-summary-icon-alt">✦</span>
+              <span>Tailored applications</span>
+              <strong>{documents.length}</strong>
+              <Link href="/resumes/history">View history</Link>
+            </div>
+            <div className="dashboard-summary-card">
+              <span className="dashboard-summary-icon">↓</span>
+              <span>Ready to export</span>
+              <strong>{readyCount}</strong>
+              <span className="dashboard-summary-detail">Completed PDF documents</span>
+            </div>
+          </section>
 
-          <div className="activity-table" role="table" aria-label="Recent optimization activity">
-            <div className="activity-row activity-header" role="row">
-              <span role="columnheader">Application</span>
-              <span role="columnheader">Master resume</span>
-              <span role="columnheader">Match</span>
-              <span role="columnheader">Status</span>
-              <span role="columnheader" />
-            </div>
-            {recentDocuments.map((document) => (
-              <div className="activity-row" role="row" key={document.id}>
-                <div role="cell">
-                  <strong>{document.job_title || 'Target role'}</strong>
-                  <small>{new Date(document.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</small>
+          <section className="dashboard-main-grid">
+            <div className="dashboard-panel dashboard-quick-actions">
+              <div className="dashboard-panel-heading">
+                <div>
+                  <h2>Quick actions</h2>
+                  <p>Start from a source resume or continue a recent workflow.</p>
                 </div>
-                <span role="cell">{document.master_resume_title}</span>
-                <span role="cell">{document.ats_score === null ? '—' : `${document.ats_score}%`}</span>
-                <span role="cell"><span className={`status-pill ${document.status}`}>{document.status}</span></span>
-                <span role="cell" className="activity-action">
-                  {document.has_pdf && <a href={`/api/documents/${document.id}/download`} download>Download</a>}
-                </span>
               </div>
-            ))}
-          </div>
-        </section>
-      )}
+              <div className="dashboard-action-list">
+                <Link href="/" className="dashboard-action-item">
+                  <span className="dashboard-action-icon"><DocumentIcon /></span>
+                  <div><strong>Create a tailored resume</strong><span>Upload a resume and add a target job description.</span></div>
+                  <span aria-hidden="true">→</span>
+                </Link>
+                <Link href="/resumes" className="dashboard-action-item">
+                  <span className="dashboard-action-icon dashboard-action-icon-secondary">▤</span>
+                  <div><strong>Open resume library</strong><span>{masters.length === 0 ? 'Add your first source resume.' : 'Manage and select a source resume.'}</span></div>
+                  <span aria-hidden="true">→</span>
+                </Link>
+              </div>
+            </div>
 
-      {!loading && (
-        <div className="dashboard-overview">
-          <div>
-            <span>Master resumes</span>
-            <strong>{masters.length}</strong>
-            <a href="/resumes">Manage resumes</a>
-          </div>
-          <div>
-            <span>Tailored applications</span>
-            <strong>{documents.length}</strong>
-            <a href="/resumes">View history</a>
-          </div>
-          <div>
-            <span>Ready to export</span>
-            <strong>{readyCount}</strong>
-            <span>Completed PDF documents</span>
-          </div>
-        </div>
+            <div className="dashboard-panel dashboard-resume-focus">
+              <div className="dashboard-panel-heading">
+                <div>
+                  <h2>Resume overview</h2>
+                  <p>Your most recently added source resume.</p>
+                </div>
+                <Link href="/resumes">View all</Link>
+              </div>
+              {recentResume ? (
+                <div className="dashboard-document-preview">
+                  <div className="dashboard-mini-document" aria-hidden="true">
+                    <div className="dashboard-mini-heading" />
+                    <div className="dashboard-mini-rule" />
+                    <div className="dashboard-mini-line" /><div className="dashboard-mini-line short" />
+                    <div className="dashboard-mini-block" /><div className="dashboard-mini-block" />
+                  </div>
+                  <div>
+                    <strong>{recentResume.display_name}</strong>
+                    <span>PDF resume</span>
+                    <span className={`status-pill ${recentResume.profile_status}`}>{recentResume.profile_status}</span>
+                    <Link href={`/jobs/${recentResume.id}`}>Use for optimization</Link>
+                  </div>
+                </div>
+              ) : (
+                <div className="dashboard-mini-empty">
+                  <DocumentIcon />
+                  <strong>No resumes yet</strong>
+                  <span>Upload a PDF to begin your first optimization.</span>
+                  <Link href="/resumes">Upload resume</Link>
+                </div>
+              )}
+            </div>
+          </section>
+
+          <section className="dashboard-panel dashboard-recent-panel">
+            <div className="dashboard-panel-heading">
+              <div>
+                <h2>Recent optimization activity</h2>
+                <p>Your latest tailored applications and export status.</p>
+              </div>
+              <Link href="/resumes/history">View history</Link>
+            </div>
+            {recentDocuments.length === 0 ? (
+              <div className="dashboard-recent-empty">
+                <strong>Your optimization history will appear here.</strong>
+                <span>Choose a source resume and target job to create your first tailored document.</span>
+                <Link href="/">Start optimizing</Link>
+              </div>
+            ) : (
+              <div className="dashboard-activity-list">
+                {recentDocuments.map((document) => (
+                  <div className="dashboard-activity-row" key={document.id}>
+                    <span className="dashboard-activity-icon"><DocumentIcon /></span>
+                    <div className="dashboard-activity-name">
+                      <strong>{document.job_title || 'Target role'}</strong>
+                      <span>{document.master_resume_title}</span>
+                    </div>
+                    <span className="dashboard-activity-date">
+                      {new Date(document.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                    </span>
+                    <span className={`status-pill ${document.status}`}>{document.status}</span>
+                    <div className="dashboard-activity-actions">
+                      {document.has_pdf && <a href={`/api/documents/${document.id}/download`} download>Download</a>}
+                      <Link href={document.master_resume_id && document.job_id ? `/tailor/${document.master_resume_id}/${document.job_id}` : '/resumes/history'}>Open</Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </>
       )}
     </div>
   );

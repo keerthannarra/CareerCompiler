@@ -19,6 +19,8 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, s
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from sqlalchemy.orm.attributes import flag_modified
+from pydantic import BaseModel
 
 from ..config import get_settings
 from ..database import get_db
@@ -38,6 +40,9 @@ logger = logging.getLogger(__name__)
 settings = get_settings()
 
 router = APIRouter(prefix="/master-resumes", tags=["Master Resumes"])
+
+class CanonicalProfileUpdate(BaseModel):
+    profile_json: dict
 
 
 # ── POST /master-resumes ───────────────────────────────────────────────────────
@@ -218,6 +223,42 @@ async def get_master_resume(
         "template_metadata": resume.template_metadata,
         "created_at": resume.created_at.isoformat(),
         "canonical_profile": profile_response,
+    }
+
+@router.patch(
+    "/{resume_id}",
+    summary="Update editable canonical profile data",
+)
+async def update_master_resume_profile(
+    resume_id: uuid.UUID,
+    update: CanonicalProfileUpdate,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = (
+        select(MasterResume)
+        .where(MasterResume.id == resume_id, MasterResume.user_id == current_user.id)
+        .options(selectinload(MasterResume.canonical_profile))
+    )
+    result = await db.execute(stmt)
+    resume = result.scalar_one_or_none()
+    if resume is None:
+        raise HTTPException(status_code=404, detail="Master resume not found")
+
+    profile = resume.canonical_profile
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Canonical profile not found")
+
+    profile.profile_json = update.profile_json
+    flag_modified(profile, "profile_json")
+    await db.commit()
+    await db.refresh(profile)
+
+    return {
+        "id": str(resume.id),
+        "display_name": resume.display_name,
+        "profile_status": profile.status,
+        "updated_at": profile.updated_at.isoformat(),
     }
 
 

@@ -15,6 +15,7 @@ type WorkflowStep = {
 
 type TailoringItem = {
   id?: string;
+  status?: string;
   change_type?: string;
   section_name?: string;
   entry_title?: string;
@@ -34,6 +35,9 @@ export default function TailorDashboard({ params }: { params: Promise<{ resumeId
   const [showPreview, setShowPreview] = useState(false);
   const [jobTitle, setJobTitle] = useState<string | null>(null);
   const [tailoringItems, setTailoringItems] = useState<TailoringItem[]>([]);
+  const [planId, setPlanId] = useState<string | null>(null);
+  const [savingReview, setSavingReview] = useState(false);
+  const [reviewSaved, setReviewSaved] = useState(false);
   
   // Ref to prevent strict mode double-execution issues with triggering APIs
   const planCreated = useRef(false);
@@ -123,6 +127,7 @@ export default function TailorDashboard({ params }: { params: Promise<{ resumeId
           if (!planRes.ok) throw new Error('Failed to start tailoring plan');
           const planData = await planRes.json();
           const planId = planData.id;
+          setPlanId(planId);
           const jobRes = await fetch(`/api/job-descriptions/${jobId}`);
           if (jobRes.ok) {
             const jobData = await jobRes.json();
@@ -195,10 +200,10 @@ export default function TailorDashboard({ params }: { params: Promise<{ resumeId
             }
           }
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         if (isMounted) {
           setIsFailed(true);
-          setErrorMessage(err.message || 'An unexpected error occurred');
+          setErrorMessage(err instanceof Error ? err.message : 'An unexpected error occurred');
           // Mark all running/pending as failed
           setSteps(prev => prev.map(s => (s.status === 'pending' || s.status === 'running') ? { ...s, status: 'failed' } : s));
         }
@@ -213,6 +218,37 @@ export default function TailorDashboard({ params }: { params: Promise<{ resumeId
   }, [resumeId, jobId, isFailed]);
 
   const isAllComplete = steps.every(s => s.status === 'complete');
+
+  const updateTailoringItem = (index: number, status: string) => {
+    setTailoringItems((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, status } : item));
+    setReviewSaved(false);
+  };
+
+  const saveReview = async () => {
+    if (!planId || savingReview) return;
+    const items = tailoringItems
+      .filter((item) => item.id)
+      .map((item) => ({
+        id: item.id,
+        status: item.status === 'rejected' ? 'rejected' : item.status === 'edited' ? 'edited' : 'approved',
+      }));
+    if (items.length === 0) return;
+    setSavingReview(true);
+    try {
+      const response = await fetch(`/api/tailoring-plans/${planId}/items`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items }),
+      });
+      if (!response.ok) throw new Error('Could not save your review.');
+      setReviewSaved(true);
+    } catch (error) {
+      console.error(error);
+      setErrorMessage('We could not save your review. Please try again.');
+    } finally {
+      setSavingReview(false);
+    }
+  };
 
   return (
     <div className="container workflow-page animate-fade-in">
@@ -267,6 +303,7 @@ export default function TailorDashboard({ params }: { params: Promise<{ resumeId
                       <div className="change-meta">
                         <span>{item.section_name || 'Resume'}</span>
                         {item.entry_title && <strong>{item.entry_title}</strong>}
+                        <span className={`change-review-status ${item.status || 'suggested'}`}>{item.status === 'rejected' ? 'Rejected' : item.status === 'approved' ? 'Approved' : 'Suggested'}</span>
                       </div>
                       <div className="change-comparison">
                         <div>
@@ -279,8 +316,18 @@ export default function TailorDashboard({ params }: { params: Promise<{ resumeId
                         </div>
                       </div>
                       {item.rationale && <p className="change-rationale"><strong>Why:</strong> {item.rationale}</p>}
+                      <div className="change-review-actions">
+                        <button type="button" className={item.status === 'approved' ? 'is-active' : ''} onClick={() => updateTailoringItem(index, 'approved')}>Approve</button>
+                        <button type="button" className={item.status === 'rejected' ? 'is-active is-rejected' : ''} onClick={() => updateTailoringItem(index, 'rejected')}>Reject</button>
+                      </div>
                     </article>
                   ))}
+                </div>
+                <div className="change-review-footer">
+                  <p>Suggestions are reviewable changes. The current PDF was compiled before this review was saved.</p>
+                  <Button onClick={saveReview} isLoading={savingReview} disabled={savingReview || tailoringItems.length === 0}>
+                    {reviewSaved ? 'Review saved' : 'Save review'}
+                  </Button>
                 </div>
               </section>
             )}

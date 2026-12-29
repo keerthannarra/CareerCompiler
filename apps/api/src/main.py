@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import get_settings
-from .routers import master_resumes, jobs, job_descriptions, tailoring, documents
+from .routers import master_resumes, jobs, job_descriptions, tailoring, documents, users
 
 settings = get_settings()
 
@@ -86,6 +86,7 @@ app.include_router(job_descriptions.router, prefix=API_PREFIX)
 app.include_router(jobs.router, prefix=API_PREFIX)
 app.include_router(tailoring.router, prefix=API_PREFIX)
 app.include_router(documents.router, prefix=API_PREFIX)
+app.include_router(users.router, prefix=API_PREFIX)
 
 
 # ── Health check ──────────────────────────────────────────────────────────────

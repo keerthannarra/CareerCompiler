@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button } from '../../../components/Button';
 import { WorkflowNav } from '../../../components/WorkflowNav';
@@ -8,10 +9,15 @@ import { WorkflowNav } from '../../../components/WorkflowNav';
 export default function JobContextPage({ params }: { params: Promise<{ resumeId: string }> }) {
   const router = useRouter();
   const [jobText, setJobText] = useState('');
+  const [targetRole, setTargetRole] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async () => {
+    if (!targetRole.trim()) {
+      setError('Enter the target role to continue.');
+      return;
+    }
     if (!jobText.trim()) {
       setError('Paste a job description to continue.');
       return;
@@ -24,13 +30,13 @@ export default function JobContextPage({ params }: { params: Promise<{ resumeId:
       const response = await fetch('/api/job-descriptions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ raw_text: jobText, display_name: 'Target Role' }),
+        body: JSON.stringify({ raw_text: jobText, display_name: targetRole.trim() }),
       });
       if (!response.ok) throw new Error('Could not save the job description.');
       const job = await response.json();
       router.push(`/tailor/${resumeId}/${job.id}`);
-    } catch (err: any) {
-      setError(err.message || 'Could not continue.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Could not continue.');
       setIsLoading(false);
     }
   };
@@ -54,6 +60,15 @@ export default function JobContextPage({ params }: { params: Promise<{ resumeId:
             <h2>Target job description</h2>
             <p>Paste the text from the posting.</p>
           </div>
+          <label className="field-label" htmlFor="target-role">Target role</label>
+          <input
+            id="target-role"
+            className="target-role-input"
+            placeholder="e.g. Senior Software Engineer"
+            value={targetRole}
+            onChange={(event) => setTargetRole(event.target.value)}
+            disabled={isLoading}
+          />
           <label className="field-label" htmlFor="job-description">Job description</label>
           <textarea
             id="job-description"
@@ -69,7 +84,7 @@ export default function JobContextPage({ params }: { params: Promise<{ resumeId:
           </div>
           {error && <div className="inline-error" role="alert">{error}</div>}
           <div className="panel-actions">
-            <a href="/" className="text-button">Start over</a>
+            <Link href="/" className="text-button">Start over</Link>
             <Button onClick={handleSubmit} isLoading={isLoading}>Analyze & optimize</Button>
           </div>
         </section>

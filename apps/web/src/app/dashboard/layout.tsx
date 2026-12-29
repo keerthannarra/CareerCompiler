@@ -1,11 +1,6 @@
 import React from 'react';
-import { DashboardSidebar } from '../../components/DashboardSidebar';
+import { AppShell } from '../../components/AppShell';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="dashboard-shell">
-      <DashboardSidebar />
-      <main className="dashboard-main">{children}</main>
-    </div>
-  );
+  return <AppShell>{children}</AppShell>;
 }

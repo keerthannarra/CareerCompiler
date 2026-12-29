@@ -48,6 +48,10 @@ async def list_documents(
             job = await db.get(JobDescription, plan.job_id)
             if job and job.display_name:
                 job_title = job.display_name
+            if job and isinstance(job.extracted_data, dict):
+                extracted_title = job.extracted_data.get("title")
+                if isinstance(extracted_title, str) and extracted_title.strip():
+                    job_title = extracted_title.strip()
                 
         ats = (d.validation_results or {}).get("ats_evaluation")
         overall_score = ats.get("scores", {}).get("overall", {}).get("score") if ats else None
