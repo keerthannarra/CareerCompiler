@@ -22,15 +22,10 @@ export default function RootLayout({
             <span>Career<span className="text-gradient">Compiler</span></span>
           </a>
           <div className="nav-links">
-            <a href="/" className="nav-link">
-              Upload
-            </a>
-            <a href="/resumes" className="nav-link">
-              My Resumes
-            </a>
-            <a href="/docs" className="nav-link">
-              Documentation
-            </a>
+            <a href="/dashboard" className="nav-link">Dashboard</a>
+            <a href="/" className="nav-link">Create resume</a>
+            <a href="/resumes" className="nav-link">My workspace</a>
+            <a href="/docs" className="nav-link">Documentation</a>
           </div>
           </nav>
         </header>

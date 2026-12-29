@@ -4,106 +4,154 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Dropzone } from '../components/Dropzone';
 import { Button } from '../components/Button';
+import { WorkflowNav } from '../components/WorkflowNav';
 
 export default function Home() {
   const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
+  const [jobText, setJobText] = useState('');
   const [isUploading, setIsUploading] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [resumeError, setResumeError] = useState<string | null>(null);
+  const [jobError, setJobError] = useState<string | null>(null);
 
-  const handleUpload = async () => {
-    if (!file) return;
-
-    if (!file.name.toLowerCase().endsWith('.pdf')) {
-      setError('Please select a PDF file.');
-      return;
+  const validateFile = (candidate: File) => {
+    if (!candidate.name.toLowerCase().endsWith('.pdf')) {
+      setResumeError('Choose a PDF resume.');
+      return false;
     }
-    
+    if (candidate.size > 50 * 1024 * 1024) {
+      setResumeError('This resume exceeds the 50 MB limit.');
+      return false;
+    }
+    setResumeError(null);
+    setFile(candidate);
+    return true;
+  };
+
+  const handleOptimize = async () => {
+    setError(null);
+    setResumeError(file ? null : 'Add a resume to continue.');
+    setJobError(jobText.trim() ? null : 'Paste a job description to continue.');
+    if (!file || !jobText.trim() || isSubmitting) return;
+    if (!validateFile(file)) return;
+
+    setIsSubmitting(true);
     setIsUploading(true);
     setError(null);
-    
+
     try {
       const formData = new FormData();
       formData.append('pdf_file', file);
-      formData.append('display_name', file.name || 'Master Resume');
+      formData.append('display_name', file.name);
 
-      const response = await fetch('/api/master-resumes', {
+      const resumeResponse = await fetch('/api/master-resumes', {
         method: 'POST',
         body: formData,
       });
 
-      if (!response.ok) {
-        let message = `Upload failed (${response.status})`;
+      if (!resumeResponse.ok) {
+        let message = `Resume upload failed (${resumeResponse.status})`;
         try {
-          const details = await response.json();
+          const details = await resumeResponse.json();
           if (details.detail) message = details.detail;
-        } catch {
-          // Keep the status-based message when the API does not return JSON.
-        }
+        } catch {}
         throw new Error(message);
       }
 
-      const data = await response.json();
-      const resumeId = data.id;
-      
-      // Navigate to the job context page
-      router.push(`/jobs/${resumeId}`);
-      
+      const resume = await resumeResponse.json();
+      const jobResponse = await fetch('/api/job-descriptions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ raw_text: jobText, display_name: 'Target Role' }),
+      });
+      if (!jobResponse.ok) throw new Error('Could not save the job description.');
+
+      const job = await jobResponse.json();
+      router.push(`/tailor/${resume.id}/${job.id}`);
     } catch (err: any) {
-      setError(err.message || 'An error occurred during upload');
+      setError(err.message || 'Could not start optimization.');
+      setIsSubmitting(false);
       setIsUploading(false);
     }
   };
 
   return (
-    <div className="container home-page animate-fade-in">
-      <section className="home-content">
-        <div className="eyebrow">AI-powered resume tailoring</div>
-        <h1 className="home-title">
-          Build a stronger resume for <span className="text-gradient">every role</span>
-        </h1>
-        <p className="home-description">
-          Upload your master resume. CareerCompiler aligns it to a target job and produces a clear, ATS-friendly document grounded in your experience.
-        </p>
+    <div className="container workflow-page">
+      <WorkflowNav activeStep={1} />
+      <div className="workspace-shell">
+        <section className="workflow-intro">
+          <span className="section-kicker">Resume optimization</span>
+          <h1>Optimize for the role you want.</h1>
+          <p>Add your source resume and the target job. We will handle the matching and produce a reviewable, ATS-friendly result.</p>
+        </section>
 
-        <div className="upload-panel">
-        <Dropzone 
-          onFileAccepted={setFile} 
-          isLoading={isUploading} 
-        />
-        
-        {file && (
-          <div className="selected-file animate-fade-in">
-            <div className="selected-file-details">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--color-primary)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <polyline points="14 2 14 8 20 8" />
-                <line x1="16" y1="13" x2="8" y2="13" />
-                <line x1="16" y1="17" x2="8" y2="17" />
-                <polyline points="10 9 9 9 8 9" />
-              </svg>
+        <div className="workspace-form">
+          <section className="workspace-section">
+            <div className="workspace-section-heading">
+              <span>1</span>
               <div>
-                <div className="selected-file-name">{file.name}</div>
-                <div className="selected-file-size">{(file.size / 1024 / 1024).toFixed(2)} MB</div>
+                <h2>Resume</h2>
+                <p>Use the most complete version of your resume.</p>
               </div>
             </div>
-            <Button onClick={handleUpload} isLoading={isUploading}>
-              Continue
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="5" y1="12" x2="19" y2="12" />
-                <polyline points="12 5 19 12 12 19" />
-              </svg>
+            {file ? (
+              <div className="resume-file" aria-live="polite">
+                <div className="resume-file-icon" aria-hidden="true">PDF</div>
+                <div>
+                  <strong>{file.name}</strong>
+                  <span>{(file.size / 1024 / 1024).toFixed(2)} MB · Ready</span>
+                </div>
+                <div className="resume-file-actions">
+                  <button type="button" onClick={() => document.getElementById('resume-replace')?.click()} disabled={isSubmitting}>Replace</button>
+                  <button type="button" onClick={() => setFile(null)} disabled={isSubmitting}>Remove</button>
+                </div>
+              </div>
+            ) : (
+              <Dropzone onFileAccepted={validateFile} isLoading={isUploading} error={resumeError} />
+            )}
+            <input id="resume-replace" aria-label="Replace master resume" className="visually-hidden" type="file" accept="application/pdf" onChange={(event) => event.target.files?.[0] && validateFile(event.target.files[0])} disabled={isSubmitting} />
+            {resumeError && <div className="inline-error" role="alert">{resumeError}</div>}
+          </section>
+
+          <section className="workspace-section">
+            <div className="workspace-section-heading">
+              <span>2</span>
+              <div>
+                <h2>Job Description</h2>
+                <p>Paste the complete posting for the role you are targeting.</p>
+              </div>
+            </div>
+            <label className="visually-hidden" htmlFor="job-description">Job Description</label>
+            <textarea
+              id="job-description"
+              className={`job-textarea workspace-textarea ${jobError ? 'has-error' : ''}`}
+              placeholder="Paste the job title, responsibilities, required skills, and preferred qualifications..."
+              value={jobText}
+              onChange={(event) => { setJobText(event.target.value); setJobError(null); }}
+              disabled={isSubmitting}
+            />
+            <div className="field-meta">
+              <span>{jobText.trim().length.toLocaleString()} characters</span>
+              <span>Complete posting recommended</span>
+            </div>
+            {jobError && <div className="inline-error" role="alert">{jobError}</div>}
+          </section>
+
+          {error && <div className="inline-error" role="alert">{error}</div>}
+
+          <div className="workspace-submit">
+            <div>
+              <strong>Ready when you are</strong>
+              <span>{file && jobText.trim() ? 'Both inputs are complete.' : 'Add a resume and job description to continue.'}</span>
+            </div>
+            <Button onClick={handleOptimize} isLoading={isSubmitting} disabled={!file || !jobText.trim() || isSubmitting}>
+              Optimize My Resume
             </Button>
           </div>
-        )}
-        
-        {error && (
-          <div style={{ marginTop: '1rem', color: 'var(--color-error)', textAlign: 'center', fontSize: '0.9rem' }}>
-            {error}
-          </div>
-        )}
         </div>
-      </section>
+      </div>
     </div>
   );
 }

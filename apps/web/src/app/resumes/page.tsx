@@ -1,13 +1,11 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Button } from '../../components/Button';
-import { AtsScorecard, AtsEvaluation } from '../../components/AtsScorecard';
 
 type MasterResumeItem = {
   id: string;
   display_name: string;
-  checksum: string;
   created_at: string;
   profile_status: string;
 };
@@ -24,392 +22,188 @@ type CompiledDocumentItem = {
   has_pdf: boolean;
 };
 
-export default function ResumesHistoryPage() {
-  const [activeTab, setActiveTab] = useState<'variants' | 'masters'>('variants');
+export default function OptimizationHistoryPage() {
   const [masterResumes, setMasterResumes] = useState<MasterResumeItem[]>([]);
   const [documents, setDocuments] = useState<CompiledDocumentItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedEvaluation, setSelectedEvaluation] = useState<AtsEvaluation | null>(null);
-  const [evalModalLoading, setEvalModalLoading] = useState(false);
-  const [previewDocId, setPreviewDocId] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('all');
+  const [sort, setSort] = useState('newest');
+  const [activeTab, setActiveTab] = useState<'history' | 'resumes'>('history');
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const fetchData = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
-      const [mastersRes, docsRes] = await Promise.all([
+      const [mastersResponse, documentsResponse] = await Promise.all([
         fetch('/api/master-resumes'),
         fetch('/api/documents'),
       ]);
-
-      if (mastersRes.ok) {
-        const mastersData = await mastersRes.json();
-        setMasterResumes(mastersData);
-      }
-
-      if (docsRes.ok) {
-        const docsData = await docsRes.json();
-        setDocuments(docsData);
-      }
-    } catch (err) {
-      console.error('Failed to load history data', err);
+      if (!mastersResponse.ok || !documentsResponse.ok) throw new Error('History request failed.');
+      setMasterResumes(await mastersResponse.json());
+      setDocuments(await documentsResponse.json());
+    } catch (error) {
+      console.error('Failed to load optimization history', error);
+      setLoadError('We could not load your optimization history. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => {
-    fetchData();
-  }, []);
+  useEffect(() => { fetchData(); }, []);
 
-  const handleDeleteMaster = async (id: string, name: string) => {
-    if (!confirm(`Are you sure you want to delete "${name}"? This will delete linked tailored variants.`)) {
-      return;
-    }
-    try {
-      const res = await fetch(`/api/master-resumes/${id}`, { method: 'DELETE' });
-      if (res.ok) {
-        setMasterResumes(prev => prev.filter(m => m.id !== id));
-        setDocuments(prev => prev.filter(d => d.master_resume_id !== id));
-      } else {
-        alert('Failed to delete master resume.');
-      }
-    } catch (err) {
-      console.error('Delete error', err);
-    }
-  };
-
-  const handleDeleteDocument = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this tailored variant?')) {
-      return;
-    }
-    try {
-      const res = await fetch(`/api/documents/${id}`, { method: 'DELETE' });
-      if (res.ok) {
-        setDocuments(prev => prev.filter(d => d.id !== id));
-      } else {
-        alert('Failed to delete document.');
-      }
-    } catch (err) {
-      console.error('Delete error', err);
-    }
-  };
-
-  const handleOpenScorecard = async (docId: string) => {
-    setEvalModalLoading(true);
-    setSelectedEvaluation(null);
-    try {
-      const res = await fetch(`/api/documents/${docId}/evaluation`);
-      if (res.ok) {
-        const data = await res.json();
-        setSelectedEvaluation(data);
-      } else {
-        alert('Failed to load ATS evaluation for this document.');
-      }
-    } catch (err) {
-      console.error('Error fetching evaluation', err);
-    } finally {
-      setEvalModalLoading(false);
-    }
-  };
-
-  const formatDate = (isoString?: string) => {
-    if (!isoString) return '-';
-    try {
-      const d = new Date(isoString);
-      return d.toLocaleDateString(undefined, {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
+  const visibleDocuments = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return [...documents]
+      .filter((document) => {
+        const matchesSearch = !query || [document.job_title, document.master_resume_title].some((value) => value?.toLowerCase().includes(query));
+        const matchesStatus = status === 'all' || document.status === status;
+        return matchesSearch && matchesStatus;
+      })
+      .sort((a, b) => {
+        const difference = new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+        return sort === 'oldest' ? -difference : difference;
       });
-    } catch {
-      return isoString;
+  }, [documents, search, sort, status]);
+
+  const deleteDocument = async (id: string) => {
+    if (!confirm('Delete this optimization? This cannot be undone.')) return;
+    setDeletingId(id);
+    try {
+      const response = await fetch(`/api/documents/${id}`, { method: 'DELETE' });
+      if (!response.ok) throw new Error('Delete failed');
+      setDocuments((current) => current.filter((document) => document.id !== id));
+    } catch (error) {
+      console.error('Failed to delete optimization', error);
+      alert('Could not delete this optimization. Please try again.');
+    } finally {
+      setDeletingId(null);
     }
   };
 
-  const getScoreBadgeColor = (score: number | null) => {
-    if (score === null) return { bg: 'rgba(255,255,255,0.05)', color: 'var(--color-text-muted)', border: 'var(--color-border)' };
-    if (score >= 80) return { bg: 'rgba(16, 185, 129, 0.1)', color: '#34d399', border: 'rgba(16, 185, 129, 0.3)' };
-    if (score >= 65) return { bg: 'rgba(139, 92, 246, 0.1)', color: '#a78bfa', border: 'rgba(139, 92, 246, 0.3)' };
-    return { bg: 'rgba(245, 158, 11, 0.1)', color: '#fbbf24', border: 'rgba(245, 158, 11, 0.3)' };
-  };
+  const formatDate = (value: string) => new Date(value).toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
 
   return (
-    <div className="container animate-fade-in" style={{ paddingBottom: '5rem' }}>
-      {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1.5rem', marginBottom: '2.5rem' }}>
+    <div className="container history-page">
+      <header className="history-header">
         <div>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', padding: '0.2rem 0.65rem', borderRadius: '100px', background: 'rgba(139, 92, 246, 0.15)', border: '1px solid var(--color-primary)', fontSize: '0.75rem', color: 'var(--color-primary)', fontWeight: 600, marginBottom: '0.5rem' }}>
-            <span>📁</span> Resume Portfolio & History
-          </div>
-          <h1 style={{ fontSize: '2.4rem', fontWeight: 700, margin: 0, letterSpacing: '-0.02em' }}>
-            My <span className="text-gradient">Resumes & Applications</span>
-          </h1>
-          <p style={{ color: 'var(--color-text-muted)', fontSize: '1rem', marginTop: '0.25rem' }}>
-            Manage authoritative master profiles and track compiled ATS-tailored variants.
-          </p>
+          <span className="section-kicker">Your workspace</span>
+          <h1>Optimization History</h1>
+          <p>Find, review, download, or manage previous resume optimizations.</p>
         </div>
+        <a href="/"><Button>New Optimization</Button></a>
+      </header>
 
-        <a href="/">
-          <Button style={{ padding: '0.75rem 1.4rem' }}>
-            Upload New Resume
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-          </Button>
-        </a>
+      <div className="history-tabs" role="tablist" aria-label="Workspace views">
+        <button role="tab" aria-selected={activeTab === 'history'} onClick={() => setActiveTab('history')}>Optimization history ({documents.length})</button>
+        <button role="tab" aria-selected={activeTab === 'resumes'} onClick={() => setActiveTab('resumes')}>Master resumes ({masterResumes.length})</button>
       </div>
 
-      {/* Tabs */}
-      <div style={{ display: 'flex', gap: '1rem', borderBottom: '1px solid var(--color-border)', marginBottom: '2rem' }}>
-        <button
-          onClick={() => setActiveTab('variants')}
-          style={{
-            padding: '0.75rem 1.25rem',
-            background: 'none',
-            border: 'none',
-            borderBottom: activeTab === 'variants' ? '2px solid var(--color-primary)' : '2px solid transparent',
-            color: activeTab === 'variants' ? 'var(--color-text)' : 'var(--color-text-muted)',
-            fontWeight: activeTab === 'variants' ? 600 : 400,
-            fontSize: '1rem',
-            cursor: 'pointer',
-            transition: 'all 0.2s ease',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem'
-          }}
-        >
-          <span>🎯</span> Tailored Variants ({documents.length})
-        </button>
-
-        <button
-          onClick={() => setActiveTab('masters')}
-          style={{
-            padding: '0.75rem 1.25rem',
-            background: 'none',
-            border: 'none',
-            borderBottom: activeTab === 'masters' ? '2px solid var(--color-primary)' : '2px solid transparent',
-            color: activeTab === 'masters' ? 'var(--color-text)' : 'var(--color-text-muted)',
-            fontWeight: activeTab === 'masters' ? 600 : 400,
-            fontSize: '1rem',
-            cursor: 'pointer',
-            transition: 'all 0.2s ease',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem'
-          }}
-        >
-          <span>📄</span> Master Resumes ({masterResumes.length})
-        </button>
-      </div>
-
-      {/* Content */}
-      {loading ? (
-        <div style={{ textAlign: 'center', padding: '4rem', color: 'var(--color-text-muted)' }}>
-          <div style={{ display: 'inline-block', width: '32px', height: '32px', border: '3px solid rgba(255,255,255,0.1)', borderTopColor: 'var(--color-primary)', borderRadius: '50%', animation: 'spin 1s linear infinite', marginBottom: '1rem' }} />
-          <div>Loading your resume portfolio...</div>
-        </div>
-      ) : activeTab === 'variants' ? (
-        /* ── TAB 1: TAILORED VARIANTS ── */
+      {loadError ? (
+        <section className="history-state" role="alert">
+          <h2>History unavailable</h2>
+          <p>{loadError}</p>
+          <Button variant="secondary" onClick={fetchData}>Try again</Button>
+        </section>
+      ) : loading ? (
+        <section className="history-loading" aria-label="Loading optimization history">
+          {[1, 2, 3].map((item) => <div key={item}><span /><span /><span /></div>)}
+        </section>
+      ) : activeTab === 'history' ? (
         documents.length === 0 ? (
-          <div className="glass-panel" style={{ textAlign: 'center', padding: '4rem 2rem' }}>
-            <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>📄</div>
-            <h3 style={{ fontSize: '1.25rem', fontWeight: 600, marginBottom: '0.5rem' }}>No Tailored Variants Yet</h3>
-            <p style={{ color: 'var(--color-text-muted)', maxWidth: '400px', margin: '0 auto 1.5rem', fontSize: '0.9rem' }}>
-              Upload a master resume and paste a job description to generate your first ATS-tailored resume variant.
-            </p>
-            <a href="/">
-              <Button>Upload & Tailor First Resume</Button>
-            </a>
-          </div>
+          <section className="history-state">
+            <div className="empty-icon" aria-hidden="true">↗</div>
+            <h2>Start your first optimization</h2>
+            <p>Upload a resume and add a target job to create your first tailored application.</p>
+            <a href="/"><Button>New Optimization</Button></a>
+          </section>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            {documents.map((doc) => {
-              const badge = getScoreBadgeColor(doc.ats_score);
-              return (
-                <div key={doc.id} className="glass-panel" style={{ padding: '1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1.25rem' }}>
-                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1.25rem' }}>
-                    <div style={{ width: '48px', height: '48px', borderRadius: 'var(--radius-sm)', background: 'rgba(139, 92, 246, 0.1)', border: '1px solid var(--color-border)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.5rem', flexShrink: 0 }}>
-                      📑
-                    </div>
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-                        <h3 style={{ fontSize: '1.15rem', fontWeight: 600, margin: 0 }}>
-                          {doc.job_title}
-                        </h3>
-                        {doc.ats_score !== null && (
-                          <span style={{ fontSize: '0.75rem', fontWeight: 700, padding: '0.2rem 0.6rem', borderRadius: '100px', background: badge.bg, color: badge.color, border: `1px solid ${badge.border}` }}>
-                            {doc.ats_score}% ATS Match
-                          </span>
-                        )}
-                        <span style={{ fontSize: '0.75rem', padding: '0.2rem 0.5rem', borderRadius: '4px', background: doc.status === 'complete' ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)', color: doc.status === 'complete' ? '#34d399' : '#f87171' }}>
-                          {doc.status.toUpperCase()}
-                        </span>
-                      </div>
-                      <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)', marginTop: '0.35rem', display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
-                        <span>Source: <strong style={{ color: 'var(--color-text)' }}>{doc.master_resume_title}</strong></span>
-                        <span>•</span>
-                        <span>Generated: {formatDate(doc.created_at)}</span>
-                      </div>
-                    </div>
-                  </div>
+          <>
+            <div className="history-controls">
+              <label>
+                <span className="visually-hidden">Search optimizations</span>
+                <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search job or resume" />
+              </label>
+              <label>
+                <span>Status</span>
+                <select value={status} onChange={(event) => setStatus(event.target.value)}>
+                  <option value="all">All statuses</option>
+                  <option value="complete">Complete</option>
+                  <option value="pending">Pending</option>
+                  <option value="failed">Failed</option>
+                </select>
+              </label>
+              <label>
+                <span>Sort</span>
+                <select value={sort} onChange={(event) => setSort(event.target.value)}>
+                  <option value="newest">Newest first</option>
+                  <option value="oldest">Oldest first</option>
+                </select>
+              </label>
+            </div>
 
-                  {/* Actions */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-                    {doc.has_pdf && (
-                      <a href={`/api/documents/${doc.id}/download`} download>
-                        <Button style={{ padding: '0.5rem 1rem', fontSize: '0.875rem' }}>
-                          Download PDF
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                            <polyline points="7 10 12 15 17 10" />
-                            <line x1="12" y1="15" x2="12" y2="3" />
-                          </svg>
-                        </Button>
-                      </a>
-                    )}
-
-                    <Button
-                      variant="secondary"
-                      onClick={() => handleOpenScorecard(doc.id)}
-                      style={{ padding: '0.5rem 0.85rem', fontSize: '0.875rem' }}
-                    >
-                      ATS Scorecard
-                    </Button>
-
-                    {doc.has_pdf && (
-                      <Button
-                        variant="outline"
-                        onClick={() => setPreviewDocId(doc.id)}
-                        style={{ padding: '0.5rem 0.85rem', fontSize: '0.875rem' }}
-                      >
-                        Preview
-                      </Button>
-                    )}
-
-                    <button
-                      onClick={() => handleDeleteDocument(doc.id)}
-                      title="Delete Variant"
-                      style={{ background: 'none', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', padding: '0.5rem', color: 'var(--color-text-muted)', cursor: 'pointer', transition: 'color 0.2s ease' }}
-                    >
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="3 6 5 6 21 6" />
-                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                      </svg>
-                    </button>
-                  </div>
+            {visibleDocuments.length === 0 ? (
+              <section className="history-state compact">
+                <h2>No matching optimizations</h2>
+                <p>Change your search or status filter to see more results.</p>
+                <Button variant="secondary" onClick={() => { setSearch(''); setStatus('all'); }}>Clear filters</Button>
+              </section>
+            ) : (
+              <section className="history-table" aria-label="Optimization history">
+                <div className="history-row history-table-head" aria-hidden="true">
+                  <span>Target role</span><span>Resume</span><span>Date</span><span>Status</span><span>Match</span><span>Actions</span>
                 </div>
-              );
-            })}
-          </div>
+                {visibleDocuments.map((document) => (
+                  <article className="history-row" key={document.id}>
+                    <div className="history-target">
+                      <strong>{document.job_title || 'Target role'}</strong>
+                      <span>{document.master_resume_title}</span>
+                    </div>
+                    <span className="history-resume">{document.master_resume_title}</span>
+                    <time dateTime={document.created_at}>{formatDate(document.created_at)}</time>
+                    <span><span className={`status-pill ${document.status}`}>{document.status}</span></span>
+                    <span>{document.ats_score === null ? '—' : `${document.ats_score}%`}</span>
+                    <div className="history-actions">
+                      {document.master_resume_id && document.job_id && (
+                        <a href={`/tailor/${document.master_resume_id}/${document.job_id}`}>Open</a>
+                      )}
+                      {document.has_pdf && <a href={`/api/documents/${document.id}/download`} download>Download</a>}
+                      <button type="button" onClick={() => deleteDocument(document.id)} disabled={deletingId === document.id}>
+                        {deletingId === document.id ? 'Deleting…' : 'Delete'}
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </section>
+            )}
+          </>
         )
       ) : (
-        /* ── TAB 2: MASTER RESUMES ── */
         masterResumes.length === 0 ? (
-          <div className="glass-panel" style={{ textAlign: 'center', padding: '4rem 2rem' }}>
-            <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>📄</div>
-            <h3 style={{ fontSize: '1.25rem', fontWeight: 600, marginBottom: '0.5rem' }}>No Master Resumes Uploaded</h3>
-            <p style={{ color: 'var(--color-text-muted)', maxWidth: '400px', margin: '0 auto 1.5rem', fontSize: '0.9rem' }}>
-              Upload your canonical master resume PDF to establish your authoritative experience profile.
-            </p>
-            <a href="/">
-              <Button>Upload Master Resume</Button>
-            </a>
-          </div>
+          <section className="history-state">
+            <h2>No master resumes</h2>
+            <p>Upload a resume to begin building your optimization history.</p>
+            <a href="/"><Button>Upload Resume</Button></a>
+          </section>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1.25rem' }}>
-            {masterResumes.map((master) => (
-              <div key={master.id} className="glass-panel" style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+          <section className="master-list">
+            {masterResumes.map((resume) => (
+              <article key={resume.id}>
                 <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1rem' }}>
-                    <div style={{ width: '42px', height: '42px', borderRadius: 'var(--radius-sm)', background: 'rgba(139, 92, 246, 0.15)', border: '1px solid var(--color-border)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.25rem' }}>
-                      📋
-                    </div>
-                    <span style={{ fontSize: '0.75rem', fontWeight: 600, padding: '0.2rem 0.5rem', borderRadius: '4px', background: master.profile_status === 'complete' ? 'rgba(16, 185, 129, 0.1)' : 'rgba(245, 158, 11, 0.1)', color: master.profile_status === 'complete' ? '#34d399' : '#fbbf24' }}>
-                      {master.profile_status === 'complete' ? 'READY' : master.profile_status.toUpperCase()}
-                    </span>
-                  </div>
-
-                  <h3 style={{ fontSize: '1.15rem', fontWeight: 600, marginBottom: '0.25rem' }}>
-                    {master.display_name}
-                  </h3>
-                  <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', marginBottom: '1.25rem' }}>
-                    Uploaded {formatDate(master.created_at)}
-                  </div>
+                  <strong>{resume.display_name}</strong>
+                  <span>{resume.profile_status} · Added {formatDate(resume.created_at)}</span>
                 </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', borderTop: '1px solid var(--color-border)', paddingTop: '1rem' }}>
-                  <a href={`/jobs/${master.id}`} style={{ flex: 1 }}>
-                    <Button style={{ width: '100%', padding: '0.5rem', fontSize: '0.875rem' }}>
-                      Tailor for New Job
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <line x1="5" y1="12" x2="19" y2="12" />
-                        <polyline points="12 5 19 12 12 19" />
-                      </svg>
-                    </Button>
-                  </a>
-
-                  <button
-                    onClick={() => handleDeleteMaster(master.id, master.display_name)}
-                    title="Delete Master Resume"
-                    style={{ background: 'none', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', padding: '0.55rem', color: 'var(--color-text-muted)', cursor: 'pointer', transition: 'color 0.2s ease' }}
-                  >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="3 6 5 6 21 6" />
-                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                    </svg>
-                  </button>
-                </div>
-              </div>
+                <a href={`/jobs/${resume.id}`}><Button variant="secondary">Optimize for a job</Button></a>
+              </article>
             ))}
-          </div>
+          </section>
         )
-      )}
-
-      {/* ── ATS SCORECARD MODAL ── */}
-      {(selectedEvaluation || evalModalLoading) && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 100, background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>
-          <div className="glass-panel animate-fade-in" style={{ width: '100%', maxWidth: '800px', maxHeight: '90vh', overflowY: 'auto', padding: '2rem', position: 'relative' }}>
-            <button
-              onClick={() => setSelectedEvaluation(null)}
-              style={{ position: 'absolute', top: '1.25rem', right: '1.25rem', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--color-border)', borderRadius: '50%', width: '32px', height: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-text-muted)', cursor: 'pointer' }}
-            >
-              ✕
-            </button>
-
-            {evalModalLoading ? (
-              <div style={{ textAlign: 'center', padding: '4rem' }}>
-                <div style={{ display: 'inline-block', width: '32px', height: '32px', border: '3px solid rgba(255,255,255,0.1)', borderTopColor: 'var(--color-primary)', borderRadius: '50%', animation: 'spin 1s linear infinite', marginBottom: '1rem' }} />
-                <div>Computing live ATS scorecard...</div>
-              </div>
-            ) : selectedEvaluation ? (
-              <AtsScorecard evaluation={selectedEvaluation} />
-            ) : null}
-          </div>
-        </div>
-      )}
-
-      {/* ── PDF INLINE PREVIEW MODAL ── */}
-      {previewDocId && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 100, background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>
-          <div className="glass-panel animate-fade-in" style={{ width: '100%', maxWidth: '900px', height: '90vh', display: 'flex', flexDirection: 'column', position: 'relative', overflow: 'hidden' }}>
-            <div style={{ padding: '1rem 1.5rem', borderBottom: '1px solid var(--color-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div style={{ fontWeight: 600 }}>PDF Document Preview</div>
-              <button
-                onClick={() => setPreviewDocId(null)}
-                style={{ background: 'none', border: 'none', color: 'var(--color-text-muted)', cursor: 'pointer', fontSize: '1.25rem' }}
-              >
-                ✕
-              </button>
-            </div>
-            <iframe
-              src={`/api/documents/${previewDocId}/download`}
-              style={{ flex: 1, width: '100%', border: 'none' }}
-              title="Tailored Resume Preview"
-            />
-          </div>
-        </div>
       )}
     </div>
   );

@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '../../../components/Button';
+import { WorkflowNav } from '../../../components/WorkflowNav';
 
 export default function JobContextPage({ params }: { params: Promise<{ resumeId: string }> }) {
   const router = useRouter();
@@ -12,92 +13,66 @@ export default function JobContextPage({ params }: { params: Promise<{ resumeId:
 
   const handleSubmit = async () => {
     if (!jobText.trim()) {
-      setError('Please enter a job description.');
+      setError('Paste a job description to continue.');
       return;
     }
 
     setIsLoading(true);
     setError(null);
-    
     try {
-      const resolvedParams = await params;
-      const resumeId = resolvedParams.resumeId;
-
-      // 1. Submit the Job Description
-      const jobRes = await fetch('/api/job-descriptions', {
+      const { resumeId } = await params;
+      const response = await fetch('/api/job-descriptions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          raw_text: jobText,
-          display_name: 'Target Role'
-        })
+        body: JSON.stringify({ raw_text: jobText, display_name: 'Target Role' }),
       });
-
-      if (!jobRes.ok) throw new Error('Failed to upload job description');
-      
-      const jobData = await jobRes.json();
-      const jobId = jobData.id;
-
-      // 2. We navigate to the tailor dashboard, which will handle the polling and TailoringPlan creation!
-      // Actually, let's create the TailoringPlan here, then navigate with planId, 
-      // OR navigate with jobId and let the dashboard create the plan.
-      // We will navigate with jobId, so the dashboard can handle creating the plan and compilation doc.
-      router.push(`/tailor/${resumeId}/${jobId}`);
-
+      if (!response.ok) throw new Error('Could not save the job description.');
+      const job = await response.json();
+      router.push(`/tailor/${resumeId}/${job.id}`);
     } catch (err: any) {
-      setError(err.message || 'An error occurred');
+      setError(err.message || 'Could not continue.');
       setIsLoading(false);
     }
   };
 
   return (
-    <div className="container animate-fade-in" style={{ maxWidth: '800px', marginTop: '2rem' }}>
-      <div style={{ marginBottom: '2rem' }}>
-        <h1 style={{ fontSize: '2.5rem', fontWeight: 700, marginBottom: '0.5rem' }}>
-          Target <span className="text-gradient">Job Description</span>
-        </h1>
-        <p style={{ color: 'var(--color-text-muted)' }}>
-          Paste the job description of the role you're applying for. We'll analyze it to find the key requirements and tailor your resume to match.
-        </p>
-      </div>
-
-      <div className="glass-panel" style={{ padding: '2rem' }}>
-        <textarea 
-          placeholder="Paste job description here..."
-          value={jobText}
-          onChange={(e) => setJobText(e.target.value)}
-          style={{
-            width: '100%',
-            height: '300px',
-            background: '#fbfcfd',
-            border: '1px solid var(--color-border)',
-            borderRadius: 'var(--radius-sm)',
-            padding: '1rem',
-            color: 'var(--color-text)',
-            fontFamily: 'inherit',
-            fontSize: '1rem',
-            resize: 'vertical',
-            outline: 'none',
-            marginBottom: '1.5rem',
-          }}
-          disabled={isLoading}
-        />
-        
-        {error && (
-          <div style={{ color: 'var(--color-error)', marginBottom: '1rem', fontSize: '0.9rem' }}>
-            {error}
+    <div className="container workflow-page">
+      <WorkflowNav activeStep={2} />
+      <div className="workflow-layout">
+        <section className="workflow-intro">
+          <span className="section-kicker">Choose the role</span>
+          <h1>Tell us what the employer is looking for.</h1>
+          <p>Paste the complete posting so the analysis can prioritize the requirements that matter most.</p>
+          <div className="guidance-block">
+            <strong>For the best match</strong>
+            <span>Include the title, responsibilities, required skills, and preferred qualifications.</span>
           </div>
-        )}
+        </section>
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <Button onClick={handleSubmit} isLoading={isLoading}>
-            Analyze & Tailor
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="5" y1="12" x2="19" y2="12" />
-              <polyline points="12 5 19 12 12 19" />
-            </svg>
-          </Button>
-        </div>
+        <section className="workflow-panel">
+          <div className="panel-heading">
+            <h2>Target job description</h2>
+            <p>Paste the text from the posting.</p>
+          </div>
+          <label className="field-label" htmlFor="job-description">Job description</label>
+          <textarea
+            id="job-description"
+            className="job-textarea"
+            placeholder="Paste the job description here..."
+            value={jobText}
+            onChange={(event) => setJobText(event.target.value)}
+            disabled={isLoading}
+          />
+          <div className="field-meta">
+            <span>{jobText.trim() ? `${jobText.trim().length.toLocaleString()} characters` : 'No text added'}</span>
+            <span>Complete posting recommended</span>
+          </div>
+          {error && <div className="inline-error" role="alert">{error}</div>}
+          <div className="panel-actions">
+            <a href="/" className="text-button">Start over</a>
+            <Button onClick={handleSubmit} isLoading={isLoading}>Analyze & optimize</Button>
+          </div>
+        </section>
       </div>
     </div>
   );

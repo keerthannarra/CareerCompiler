@@ -5,9 +5,10 @@ import React, { useState, useRef } from 'react';
 interface DropzoneProps {
   onFileAccepted: (file: File) => void;
   isLoading?: boolean;
+  error?: string | null;
 }
 
-export const Dropzone: React.FC<DropzoneProps> = ({ onFileAccepted, isLoading }) => {
+export const Dropzone: React.FC<DropzoneProps> = ({ onFileAccepted, isLoading, error }) => {
   const [isDragActive, setIsDragActive] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -39,7 +40,7 @@ export const Dropzone: React.FC<DropzoneProps> = ({ onFileAccepted, isLoading })
 
   return (
     <div
-      className={`dropzone glass-panel ${isDragActive ? 'is-active' : ''} ${isLoading ? 'is-loading' : ''}`}
+      className={`dropzone ${isDragActive ? 'is-active' : ''} ${isLoading ? 'is-loading' : ''} ${error ? 'has-error' : ''}`}
       role="button"
       tabIndex={isLoading ? -1 : 0}
       aria-label="Upload master resume PDF"
@@ -77,11 +78,12 @@ export const Dropzone: React.FC<DropzoneProps> = ({ onFileAccepted, isLoading })
       </div>
       <div>
         <h3 className="dropzone-title">
-          {isDragActive ? 'Drop your PDF here' : 'Upload Master Resume'}
+          {isDragActive ? 'Drop your PDF here' : 'Upload your resume'}
         </h3>
         <p className="dropzone-description">
-          Drag and drop your PDF here, or click to browse files
+          Drag and drop or <span>browse files</span>
         </p>
+        <p className="dropzone-hint">PDF only · Maximum 50 MB</p>
       </div>
     </div>
   );

@@ -46,7 +46,7 @@ CareerCompiler operates as an asynchronous, microservice-inspired monorepo:
 2. **Job Description Intelligence (`services/job-intelligence`)**: Deconstruct target job postings into required hard skills, soft skills, seniority indicators, and core responsibilities.
 3. **Semantic Matching & Tailoring (`services/matching-engine`)**: Map job requirements against candidate evidence. Generate itemized tailoring recommendations (conservative re-weighting, targeted keyword alignment, and impact bullet re-ordering).
 4. **Document Engineering & Compilation (`services/document-engineering`)**: Inject approved changes into high-fidelity resume templates and compile them into clean PDFs using sandboxed headless browser rendering.
-5. **Interactive Dashboard (`apps/web`)**: A modern Next.js interface providing step-by-step progress tracking, tailoring approvals, and instant PDF preview/download.
+5. **Interactive Workspace (`apps/web`)**: A modern Next.js interface providing a guided optimization workspace, persistent dashboard navigation, step-by-step progress, grounded before/after changes, ATS analysis, optimization history, and PDF preview/download.
 
 ---
 
@@ -63,7 +63,7 @@ CareerCompiler/
 │   │   │   └── config.py        # Pydantic settings & env management
 │   │   ├── alembic/             # Database migrations
 │   │   └── test_e2e.py          # End-to-end integration test suite
-│   └── web/                     # Next.js 15 client dashboard (React 18, TypeScript)
+│   └── web/                     # Next.js 15 App Router workspace (React 18, TypeScript)
 ├── services/
 │   ├── resume-parser/           # PDF text extraction & Canonical Profile builder
 │   ├── job-intelligence/        # Job description analysis & skill extraction
@@ -92,6 +92,24 @@ CareerCompiler/
 - **Document Generation**: Sandboxed [Playwright](https://playwright.dev/) / Docker HTML-to-PDF compilation & Tectonic
 - **Frontend**: [Next.js 15](https://nextjs.org/) (App Router), React 18, TypeScript, Vanilla CSS design tokens
 - **Package Management**: [pnpm](https://pnpm.io/) for web monorepo workspaces, `pip` editable installs for Python services
+
+---
+
+## 🖥️ Web Workspace
+
+The frontend provides a complete resume optimization journey:
+
+- `/dashboard` — Application overview, primary optimization action, recent activity, and real API-backed summary counts.
+- `/` — Combined optimization workspace for selecting a PDF resume and pasting a target job description.
+- `/jobs/[resumeId]` — Standalone job-description entry for an existing master resume.
+- `/tailor/[resumeId]/[jobId]` — Processing workflow, grounded change review, ATS analysis, PDF preview, and download.
+- `/resumes` — Searchable optimization history, status/date controls, master-resume management, downloads, and confirmed deletion.
+- `/dashboard/settings` — Workspace information.
+- `/docs` — Product and architecture documentation.
+
+The optimization workspace validates PDF type and the configured 50 MB backend upload limit before submission. Resume and job data are submitted through the existing APIs, then the user enters the existing asynchronous tailoring and document compilation workflow.
+
+The history page reads only from the existing master-resume and compiled-document APIs. Search, status filtering, and sorting run locally on returned records; no mock or synthetic history records are introduced.
 
 ---
 
@@ -128,8 +146,9 @@ CELERY_RESULT_BACKEND=redis://localhost:6379/1
 
 # LLM Configuration
 GROQ_API_KEY=your_groq_api_key_here
-GROQ_MODEL_PRIMARY=llama-3.3-70b-versatile
-GROQ_MODEL_FAST=llama-3.1-8b-instant
+# Use models available to your Groq account and quota.
+GROQ_MODEL_PRIMARY=openai/gpt-oss-120b
+GROQ_MODEL_FAST=openai/gpt-oss-120b
 
 # Storage
 UPLOAD_DIR=./uploads
@@ -243,7 +262,9 @@ All endpoints reside under `/api/v1`. When `DEV_AUTH_BYPASS=true`, include `X-De
 | `/api/v1/tailoring-plans/{id}/items` | `PUT` | Approve, reject, or edit proposed modifications |
 | `/api/v1/documents/compile` | `POST` | Trigger sandboxed PDF compilation |
 | `/api/v1/documents/{id}` | `GET` | Poll document compilation status and validation checks |
+| `/api/v1/documents/{id}/evaluation` | `GET` | Retrieve or calculate ATS evaluation data |
 | `/api/v1/documents/{id}/download` | `GET` | Download generated tailored resume PDF |
+| `/api/v1/documents/{id}` | `DELETE` | Delete a compiled document |
 
 ---
 
@@ -261,13 +282,23 @@ pytest
 python test_e2e.py
 ```
 
+## ✅ Frontend Validation
+
+Run a production build for the Next.js workspace from the repository root:
+
+```bash
+pnpm build:web
+```
+
+The build validates application routes, TypeScript, and production bundling. The current frontend does not include a browser test runner or Lighthouse configuration; browser-level desktop/mobile interaction checks should be run against a started production server.
+
 ---
 
 ## 📖 Additional Documentation
 
-- [context.md](file:///c:/Users/Dell/OneDrive/Documents/Github/CareerCompiler/context.md) — Living technical context, architecture decisions (ADRs), and phase status.
-- [CareerCompiler_BRD_v2.md](file:///c:/Users/Dell/OneDrive/Documents/Github/CareerCompiler/CareerCompiler_BRD_v2.md) — Business requirements, functional specifications, and ATS evaluation rubric.
-- [docs/architecture.md](file:///c:/Users/Dell/OneDrive/Documents/Github/CareerCompiler/docs/architecture.md) — Architectural layers and asynchronous messaging patterns.
+- [context.md](./context.md) — Living technical context, architecture decisions (ADRs), and phase status.
+- [CareerCompiler_BRD_v2.md](./CareerCompiler_BRD_v2.md) — Business requirements, functional specifications, and ATS evaluation rubric.
+- [docs/architecture.md](./docs/architecture.md) — Architectural layers and asynchronous messaging patterns.
 
 ---
 
