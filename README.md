@@ -97,19 +97,23 @@ CareerCompiler/
 
 ## 🖥️ Web Workspace
 
-The frontend provides a complete resume optimization journey:
+The frontend provides a responsive resume optimization workspace with shared application navigation:
 
-- `/dashboard` — Application overview, primary optimization action, recent activity, and real API-backed summary counts.
-- `/` — Combined optimization workspace for selecting a PDF resume and pasting a target job description.
+- `/dashboard` — Application overview with real API-backed resume, document, and export counts, quick actions, and recent optimization activity.
+- `/` — Combined optimization workspace for uploading a resume or reusing a saved resume, entering a target role, and pasting a job description.
 - `/jobs/[resumeId]` — Standalone job-description entry for an existing master resume.
 - `/tailor/[resumeId]/[jobId]` — Processing workflow, grounded change review, ATS analysis, PDF preview, and download.
-- `/resumes` — Searchable optimization history, status/date controls, master-resume management, downloads, and confirmed deletion.
+- `/resumes` — Master-resume library with uploads, resume details, editing, downloads, and confirmed deletion.
+- `/resumes/[resumeId]/edit` — Editable canonical-profile workspace for the selected master resume.
+- `/resumes/history` — Searchable optimization history with status and date controls, downloads, reopening, and confirmed deletion.
+- `/templates` — Preview-only gallery for original Modern Editorial, Classic Executive, and Minimal Focus layouts.
+- `/profile` — API-backed account profile for the current development user.
 - `/dashboard/settings` — Workspace information.
 - `/docs` — Product and architecture documentation.
 
-The optimization workspace validates PDF type and the configured 50 MB backend upload limit before submission. Resume and job data are submitted through the existing APIs, then the user enters the existing asynchronous tailoring and document compilation workflow.
+The optimization workspace validates PDF type and the configured 50 MB backend upload limit before submission. It can either upload a new PDF or reuse an existing master resume, and target-role text is submitted as the job description title. Resume and job data are submitted through the existing APIs, then the user enters the asynchronous tailoring and document compilation workflow.
 
-The history page reads only from the existing master-resume and compiled-document APIs. Search, status filtering, and sorting run locally on returned records; no mock or synthetic history records are introduced.
+The resume library and history pages read only from the existing master-resume and compiled-document APIs. Search, status filtering, and sorting run locally on returned records; no mock or synthetic history records are introduced. Template selection is currently preview-only and is not persisted to generated documents.
 
 ---
 
@@ -253,13 +257,18 @@ All endpoints reside under `/api/v1`. When `DEV_AUTH_BYPASS=true`, include `X-De
 | Endpoint | Method | Description |
 |---|---|---|
 | `/api/v1/health` | `GET` | Health check probe |
+| `/api/v1/users/me` | `GET` | Retrieve the current development user's profile |
+| `/api/v1/master-resumes` | `GET` | List master resumes for the current user |
 | `/api/v1/master-resumes` | `POST` | Upload master resume (PDF / multipart) |
 | `/api/v1/master-resumes/{id}` | `GET` | Retrieve resume record and canonical profile JSON |
+| `/api/v1/master-resumes/{id}` | `PATCH` | Update editable canonical-profile JSON |
+| `/api/v1/master-resumes/{id}` | `DELETE` | Delete a master resume |
 | `/api/v1/job-descriptions` | `POST` | Ingest and trigger analysis on a target job description |
 | `/api/v1/job-descriptions/{id}`| `GET` | Fetch parsed job description requirements and skills |
 | `/api/v1/tailoring-plans` | `POST` | Generate evidence-grounded tailoring plan for a resume + job pair |
 | `/api/v1/tailoring-plans/{id}` | `GET` | View tailoring plan proposals and status |
 | `/api/v1/tailoring-plans/{id}/items` | `PUT` | Approve, reject, or edit proposed modifications |
+| `/api/v1/documents` | `GET` | List compiled resume variants for the current user |
 | `/api/v1/documents/compile` | `POST` | Trigger sandboxed PDF compilation |
 | `/api/v1/documents/{id}` | `GET` | Poll document compilation status and validation checks |
 | `/api/v1/documents/{id}/evaluation` | `GET` | Retrieve or calculate ATS evaluation data |
