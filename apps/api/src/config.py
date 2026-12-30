@@ -48,7 +48,7 @@ class Settings(BaseSettings):
     max_upload_size_mb: int = 50
 
     # ── Auth ─────────────────────────────────────────────────────────────────
-    dev_auth_bypass: bool = True
+    dev_auth_bypass: bool = False
     dev_user_id: str = "dev-user-00000000-0000-0000-0000-000000000001"
 
     # Firebase (Phase 7)

@@ -1,12 +1,13 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { authenticatedFetch } from '../../../lib/api';
 
 export default function SettingsPage() {
   const [profile, setProfile] = useState<{ name: string; email: string; role: string } | null>(null);
 
   useEffect(() => {
-    fetch('/api/users/me')
+    authenticatedFetch('/api/users/me')
       .then(async (response) => {
         if (response.ok) setProfile(await response.json());
       })

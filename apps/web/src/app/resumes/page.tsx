@@ -4,6 +4,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Button } from '../../components/Button';
 import { Dropzone } from '../../components/Dropzone';
+import { authenticatedFetch } from '../../lib/api';
+import { getIdToken } from '../../lib/firebase';
 
 type MasterResume = {
   id: string;
@@ -36,8 +38,8 @@ export default function ResumeManagementPage() {
     setLoadError(null);
     try {
       const [resumeResponse, documentResponse] = await Promise.all([
-        fetch('/api/master-resumes'),
-        fetch('/api/documents'),
+        authenticatedFetch('/api/master-resumes'),
+        authenticatedFetch('/api/documents'),
       ]);
       if (!resumeResponse.ok || !documentResponse.ok) throw new Error('Unable to load resumes.');
       setResumes(await resumeResponse.json());
@@ -92,7 +94,11 @@ export default function ResumeManagementPage() {
     formData.append('display_name', file.name);
 
     const request = new XMLHttpRequest();
-    request.open('POST', '/api/master-resumes');
+    getIdToken().then((token) => {
+      request.open('POST', '/api/master-resumes');
+      if (token) request.setRequestHeader('Authorization', `Bearer ${token}`);
+      request.send(formData);
+    });
     request.upload.addEventListener('progress', (event) => {
       if (event.lengthComputable) setUploadProgress(Math.round((event.loaded / event.total) * 100));
     });
@@ -116,14 +122,13 @@ export default function ResumeManagementPage() {
       setUploading(false);
       setUploadError('Upload failed. Check your connection and try again.');
     });
-    request.send(formData);
   };
 
   const deleteResume = async (resume: MasterResume) => {
     if (!confirm(`Delete "${resume.display_name}"? Its linked optimizations will also be deleted.`)) return;
     setDeletingId(resume.id);
     try {
-      const response = await fetch(`/api/master-resumes/${resume.id}`, { method: 'DELETE' });
+      const response = await authenticatedFetch(`/api/master-resumes/${resume.id}`, { method: 'DELETE' });
       if (!response.ok) throw new Error('Delete failed');
       setResumes((current) => current.filter((item) => item.id !== resume.id));
     } catch (error) {

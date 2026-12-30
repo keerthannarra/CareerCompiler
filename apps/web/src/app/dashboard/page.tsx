@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { authenticatedDownload, authenticatedFetch } from '../../lib/api';
 import Link from 'next/link';
 import { Button } from '../../components/Button';
 
@@ -43,8 +44,8 @@ export default function DashboardPage() {
     setLoadError(null);
     try {
       const [mastersResponse, documentsResponse] = await Promise.all([
-        fetch('/api/master-resumes'),
-        fetch('/api/documents'),
+        authenticatedFetch('/api/master-resumes'),
+        authenticatedFetch('/api/documents'),
       ]);
       if (!mastersResponse.ok || !documentsResponse.ok) throw new Error('Unable to load dashboard data.');
       setMasters(await mastersResponse.json());
@@ -200,7 +201,7 @@ export default function DashboardPage() {
                     </span>
                     <span className={`status-pill ${document.status}`}>{document.status}</span>
                     <div className="dashboard-activity-actions">
-                      {document.has_pdf && <a href={`/api/documents/${document.id}/download`} download>Download</a>}
+                      {document.has_pdf && <button type="button" onClick={() => authenticatedDownload(`/api/documents/${document.id}/download`, 'tailored_resume.pdf').catch(console.error)}>Download</button>}
                       <Link href={document.master_resume_id && document.job_id ? `/tailor/${document.master_resume_id}/${document.job_id}` : '/resumes/history'}>Open</Link>
                     </div>
                   </div>

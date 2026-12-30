@@ -78,6 +78,9 @@ def task_parse_resume(self, resume_id: str, user_id: str, filename: str):
                 return
                 
             try:
+                profile.status = "running"
+                await session.commit()
+
                 storage = get_file_storage()
                 pdf_bytes = await storage.read_pdf(user_id, resume_id, filename)
                 
@@ -282,7 +285,7 @@ def task_compile_latex(self, document_id: str):
                 
                 # 2. Compiler
                 compiler = HtmlToPdfCompiler(upload_dir=settings.upload_dir)
-                comp_result = compiler.compile(new_html)
+                comp_result = await asyncio.to_thread(compiler.compile, new_html)
                 
                 # 3. Validator
                 val = DocumentValidator()

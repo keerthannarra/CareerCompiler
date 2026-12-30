@@ -8,6 +8,7 @@ setup(
     install_requires=[
         "pydantic>=2.0.0",
         "jinja2>=3.1.2",
+        "playwright>=1.40.0",
     ],
     extras_require={
         "dev": ["pytest", "black", "isort"],

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button } from '../../../components/Button';
 import { WorkflowNav } from '../../../components/WorkflowNav';
+import { authenticatedFetch } from '../../../lib/api';
 
 export default function JobContextPage({ params }: { params: Promise<{ resumeId: string }> }) {
   const router = useRouter();
@@ -27,7 +28,7 @@ export default function JobContextPage({ params }: { params: Promise<{ resumeId:
     setError(null);
     try {
       const { resumeId } = await params;
-      const response = await fetch('/api/job-descriptions', {
+      const response = await authenticatedFetch('/api/job-descriptions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ raw_text: jobText, display_name: targetRole.trim() }),

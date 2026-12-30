@@ -81,6 +81,16 @@ async def compile_document(
     plan = await db.get(TailoringPlan, req.tailoring_plan_id)
     if not plan:
         raise HTTPException(status_code=404, detail="TailoringPlan not found")
+
+    master = await db.get(MasterResume, plan.master_resume_id)
+    job = await db.get(JobDescription, plan.job_id)
+    if (
+        not master
+        or master.user_id != user.id
+        or not job
+        or job.user_id != user.id
+    ):
+        raise HTTPException(status_code=404, detail="TailoringPlan not found")
         
     doc = CompiledResume(
         tailoring_plan_id=req.tailoring_plan_id,

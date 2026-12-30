@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { AuthGate } from "../components/AuthGate";
+import { AuthProvider } from "../components/AuthContext";
 
 export const metadata: Metadata = {
   title: "CareerCompiler — AI Resume Engineering Platform",
@@ -16,7 +16,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <AuthGate>{children}</AuthGate>
+        <AuthProvider>{children}</AuthProvider>
       </body>
     </html>
   );

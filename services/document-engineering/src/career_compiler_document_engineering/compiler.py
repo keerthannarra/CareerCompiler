@@ -1,6 +1,5 @@
 import logging
 import uuid
-import subprocess
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -30,17 +29,16 @@ class HtmlToPdfCompiler:
             with open(html_path, "w", encoding="utf-8") as f:
                 f.write(html_content)
                 
-            logger.info(f"Starting Playwright Docker compilation for {job_id}")
-            
-            # Use docker run to compile the HTML to PDF
-            cmd = [
-                "docker", "run", "--rm",
-                "-v", f"{workdir.absolute()}:/workdir",
-                "mcr.microsoft.com/playwright:v1.40.0-jammy",
-                "npx", "-y", "playwright@1.40.0", "pdf", "/workdir/resume.html", "/workdir/resume.pdf"
-            ]
-            
-            subprocess.run(cmd, check=True, capture_output=True, timeout=600)
+            logger.info(f"Starting in-process Playwright compilation for {job_id}")
+
+            from playwright.sync_api import sync_playwright
+
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                page = browser.new_page()
+                page.goto(html_path.as_uri(), wait_until="load")
+                page.pdf(path=str(pdf_path), format="A4", print_background=True)
+                browser.close()
             
             if pdf_path.exists():
                 return {
@@ -54,11 +52,6 @@ class HtmlToPdfCompiler:
                     "error": "PDF not generated",
                 }
                 
-        except subprocess.TimeoutExpired:
-            return {"status": "failed", "error": "Compilation timed out (perhaps docker pull took too long)"}
-        except subprocess.CalledProcessError as e:
-            logger.error(f"Compilation failed for {job_id}: {e.stderr.decode()}")
-            return {"status": "failed", "error": e.stderr.decode()}
         except Exception as e:
             logger.error(f"Compilation failed for {job_id}: {e}")
             return {"status": "failed", "error": str(e)}

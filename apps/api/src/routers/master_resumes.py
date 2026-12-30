@@ -45,6 +45,41 @@ class CanonicalProfileUpdate(BaseModel):
     profile_json: dict
 
 
+@router.post("/{resume_id}/parse", status_code=status.HTTP_202_ACCEPTED)
+async def retry_resume_parse(
+    resume_id: uuid.UUID,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = (
+        select(MasterResume)
+        .where(
+            MasterResume.id == resume_id,
+            MasterResume.user_id == current_user.id,
+        )
+        .options(selectinload(MasterResume.canonical_profile))
+    )
+    result = await db.execute(stmt)
+    resume = result.scalar_one_or_none()
+    if not resume or not resume.canonical_profile:
+        raise HTTPException(status_code=404, detail="Resume not found")
+
+    resume_dir = get_file_storage().base_dir / str(current_user.id) / str(resume_id)
+    pdf_files = sorted(resume_dir.glob("*.pdf"))
+    if not pdf_files:
+        raise HTTPException(status_code=404, detail="Resume PDF not found")
+
+    resume.canonical_profile.status = "pending"
+    resume.canonical_profile.error_message = None
+    await db.commit()
+
+    celery_app.send_task(
+        "src.tasks.parse_resume",
+        args=[str(resume_id), str(current_user.id), pdf_files[0].name],
+    )
+    return {"status": "pending", "resume_id": str(resume_id)}
+
+
 # ── POST /master-resumes ───────────────────────────────────────────────────────
 
 
@@ -106,12 +141,6 @@ async def upload_master_resume(
 
     await db.flush()
 
-    # Trigger Celery Task
-    job = celery_app.send_task(
-        "src.tasks.parse_resume",
-        args=[str(resume_id), user_id_str, pdf_filename]
-    )
-
     # Audit log
     db.add(
         AuditLog(
@@ -124,6 +153,13 @@ async def upload_master_resume(
         )
     )
     await db.flush()
+
+    await db.commit()
+
+    celery_app.send_task(
+        "src.tasks.parse_resume",
+        args=[str(resume_id), user_id_str, pdf_filename]
+    )
 
     return MasterResumeUploadResponse(
         id=master_resume.id,

@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Button } from '../../../../components/Button';
+import { authenticatedFetch } from '../../../../lib/api';
 
 type Scalar = string | { value?: string } | null;
 type Bullet = { text?: string };
@@ -47,7 +48,7 @@ export default function ResumeEditor({ params }: { params: Promise<{ resumeId: s
 
   useEffect(() => {
     if (!resumeId) return;
-    fetch(`/api/master-resumes/${resumeId}`)
+    authenticatedFetch(`/api/master-resumes/${resumeId}`)
       .then(async (response) => {
         if (!response.ok) throw new Error('Unable to load this resume.');
         const data: ResumeDetail = await response.json();
@@ -77,7 +78,7 @@ export default function ResumeEditor({ params }: { params: Promise<{ resumeId: s
     setSaving(true);
     setError(null);
     try {
-      const response = await fetch(`/api/master-resumes/${resumeId}`, {
+      const response = await authenticatedFetch(`/api/master-resumes/${resumeId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ profile_json: profile }),

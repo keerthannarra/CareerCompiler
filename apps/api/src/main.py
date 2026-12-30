@@ -30,6 +30,11 @@ async def lifespan(app: FastAPI):
     """Startup and shutdown logic."""
     logger.info("CareerCompiler API starting up [%s]", settings.environment)
 
+    if settings.dev_auth_bypass and settings.environment.lower() not in {"development", "test"}:
+        raise RuntimeError(
+            "DEV_AUTH_BYPASS is forbidden outside development/test environments"
+        )
+
     # Ensure upload directory exists
     settings.upload_path.mkdir(parents=True, exist_ok=True)
     logger.info("Upload directory: %s", settings.upload_path.resolve())

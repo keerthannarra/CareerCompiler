@@ -6,6 +6,9 @@ import { useRouter } from 'next/navigation';
 import { Dropzone } from '../components/Dropzone';
 import { Button } from '../components/Button';
 import { WorkflowNav } from '../components/WorkflowNav';
+import { AppShell } from '../components/AppShell';
+import { AuthGuard } from '../components/AuthGuard';
+import { authenticatedFetch } from '../lib/api';
 
 type MasterResume = {
   id: string;
@@ -13,7 +16,7 @@ type MasterResume = {
   profile_status: string;
 };
 
-export default function Home() {
+function Home() {
   const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
   const [jobText, setJobText] = useState('');
@@ -29,7 +32,7 @@ export default function Home() {
   const [loadingResumes, setLoadingResumes] = useState(true);
 
   useEffect(() => {
-    fetch('/api/master-resumes')
+    authenticatedFetch('/api/master-resumes')
       .then(async (response) => {
         if (!response.ok) throw new Error('Unable to load saved resumes.');
         const resumes: MasterResume[] = await response.json();
@@ -45,6 +48,7 @@ export default function Home() {
       setResumeError('Choose a PDF resume.');
       return false;
     }
+
     if (candidate.size > 50 * 1024 * 1024) {
       setResumeError('This resume exceeds the 50 MB limit.');
       return false;
@@ -83,7 +87,7 @@ export default function Home() {
         formData.append('pdf_file', file);
         formData.append('display_name', file.name);
 
-        const resumeResponse = await fetch('/api/master-resumes', {
+        const resumeResponse = await authenticatedFetch('/api/master-resumes', {
           method: 'POST',
           body: formData,
         });
@@ -103,7 +107,7 @@ export default function Home() {
 
       if (!resumeId) throw new Error('Select or upload a resume.');
 
-      const jobResponse = await fetch('/api/job-descriptions', {
+      const jobResponse = await authenticatedFetch('/api/job-descriptions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ raw_text: jobText, display_name: targetRole.trim() }),
@@ -242,5 +246,15 @@ export default function Home() {
         </div>
       </main>
     </>
+  );
+}
+
+export default function ProtectedHome() {
+  return (
+    <AuthGuard>
+      <AppShell>
+        <Home />
+      </AppShell>
+    </AuthGuard>
   );
 }

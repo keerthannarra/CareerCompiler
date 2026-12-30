@@ -5,6 +5,7 @@ import { Button } from '../../../../components/Button';
 import { ProgressSteps, StepStatus } from '../../../../components/ProgressSteps';
 import { AtsScorecard, AtsEvaluation } from '../../../../components/AtsScorecard';
 import { WorkflowNav } from '../../../../components/WorkflowNav';
+import { authenticatedDownload, authenticatedFetch } from '../../../../lib/api';
 
 type WorkflowStep = {
   id: string;
@@ -33,6 +34,27 @@ export default function TailorDashboard({ params }: { params: Promise<{ resumeId
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [evaluation, setEvaluation] = useState<AtsEvaluation | null>(null);
   const [showPreview, setShowPreview] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!showPreview || !docId) return;
+    let active = true;
+    let objectUrl: string | null = null;
+    authenticatedFetch(`/api/documents/${docId}/download`)
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Unable to load PDF preview');
+        objectUrl = URL.createObjectURL(await response.blob());
+        if (active) setPreviewUrl(objectUrl);
+        else URL.revokeObjectURL(objectUrl);
+      })
+      .catch(console.error);
+
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      setPreviewUrl(null);
+    };
+  }, [showPreview, docId]);
   const [jobTitle, setJobTitle] = useState<string | null>(null);
   const [tailoringItems, setTailoringItems] = useState<TailoringItem[]>([]);
   const [planId, setPlanId] = useState<string | null>(null);
@@ -65,6 +87,7 @@ export default function TailorDashboard({ params }: { params: Promise<{ resumeId
     if (!resumeId || !jobId || isFailed) return;
 
     let isMounted = true;
+    let parseRetryStarted = false;
 
     const poll = async () => {
       try {
@@ -77,13 +100,18 @@ export default function TailorDashboard({ params }: { params: Promise<{ resumeId
 
         while ((!isResumeReady || !isJobReady) && isMounted) {
           const [resumeResponse, jobResponse] = await Promise.all([
-            isResumeReady ? null : fetch(`/api/master-resumes/${resumeId}`),
-            isJobReady ? null : fetch(`/api/job-descriptions/${jobId}`),
+            isResumeReady ? null : authenticatedFetch(`/api/master-resumes/${resumeId}`),
+            isJobReady ? null : authenticatedFetch(`/api/job-descriptions/${jobId}`),
           ]);
 
           if (resumeResponse) {
             const data = await resumeResponse.json();
             const profileStatus = data.canonical_profile?.status;
+            if (profileStatus === 'pending' && !parseRetryStarted) {
+              parseRetryStarted = true;
+              authenticatedFetch(`/api/master-resumes/${resumeId}/parse`, { method: 'POST' })
+                .catch((error) => console.error('Failed to retry resume parsing', error));
+            }
             if (profileStatus === 'complete') {
               isResumeReady = true;
               updateStep('parse', 'complete', 'Profile extracted successfully');
@@ -114,7 +142,7 @@ export default function TailorDashboard({ params }: { params: Promise<{ resumeId
           planCreated.current = true;
           updateStep('plan', 'running', 'Mapping profile to requirements');
           
-          const planRes = await fetch('/api/tailoring-plans', {
+          const planRes = await authenticatedFetch('/api/tailoring-plans', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -128,7 +156,7 @@ export default function TailorDashboard({ params }: { params: Promise<{ resumeId
           const planData = await planRes.json();
           const planId = planData.id;
           setPlanId(planId);
-          const jobRes = await fetch(`/api/job-descriptions/${jobId}`);
+          const jobRes = await authenticatedFetch(`/api/job-descriptions/${jobId}`);
           if (jobRes.ok) {
             const jobData = await jobRes.json();
             setJobTitle(jobData.extracted_data?.title || jobData.display_name || null);
@@ -137,7 +165,7 @@ export default function TailorDashboard({ params }: { params: Promise<{ resumeId
           // Poll Tailoring Plan
           let isPlanReady = false;
           while (!isPlanReady && isMounted) {
-            const res = await fetch(`/api/tailoring-plans/${planId}`);
+            const res = await authenticatedFetch(`/api/tailoring-plans/${planId}`);
             const data = await res.json();
             if (data.status === 'complete') {
               isPlanReady = true;
@@ -157,7 +185,7 @@ export default function TailorDashboard({ params }: { params: Promise<{ resumeId
             docCreated.current = true;
             updateStep('compile', 'running', 'Applying changes and generating PDF');
             
-            const docRes = await fetch('/api/documents/compile', {
+            const docRes = await authenticatedFetch('/api/documents/compile', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
@@ -173,7 +201,7 @@ export default function TailorDashboard({ params }: { params: Promise<{ resumeId
             // Poll Compilation
             let isDocReady = false;
             while (!isDocReady && isMounted) {
-              const res = await fetch(`/api/documents/${compiledId}`);
+              const res = await authenticatedFetch(`/api/documents/${compiledId}`);
               const data = await res.json();
               if (data.status === 'complete') {
                 isDocReady = true;
@@ -182,7 +210,7 @@ export default function TailorDashboard({ params }: { params: Promise<{ resumeId
 
                 // Fetch ATS Evaluation
                 try {
-                  const evalRes = await fetch(`/api/documents/${compiledId}/evaluation`);
+                  const evalRes = await authenticatedFetch(`/api/documents/${compiledId}/evaluation`);
                   if (evalRes.ok) {
                     const evalData = await evalRes.json();
                     setEvaluation(evalData);
@@ -235,7 +263,7 @@ export default function TailorDashboard({ params }: { params: Promise<{ resumeId
     if (items.length === 0) return;
     setSavingReview(true);
     try {
-      const response = await fetch(`/api/tailoring-plans/${planId}/items`, {
+      const response = await authenticatedFetch(`/api/tailoring-plans/${planId}/items`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ items }),
@@ -261,9 +289,9 @@ export default function TailorDashboard({ params }: { params: Promise<{ resumeId
           <p>{isAllComplete ? 'Review the changes, understand the match, and export the finished PDF.' : 'We are matching your experience to the target role and preparing a clean, ATS-friendly document.'}</p>
         </div>
         {isAllComplete && docId && (
-          <a href={`/api/documents/${docId}/download`} download>
-            <Button>Download PDF</Button>
-          </a>
+          <Button onClick={() => authenticatedDownload(`/api/documents/${docId}/download`, 'tailored_resume.pdf').catch(console.error)}>
+            Download PDF
+          </Button>
         )}
       </div>
 
@@ -348,7 +376,7 @@ export default function TailorDashboard({ params }: { params: Promise<{ resumeId
           {/* Embedded PDF Preview */}
           {showPreview && docId && (
             <div className="pdf-preview-panel">
-              <iframe src={`/api/documents/${docId}/download`} title="Tailored Resume Preview" />
+              <iframe src={previewUrl || undefined} title="Tailored Resume Preview" />
             </div>
           )}
         </div>

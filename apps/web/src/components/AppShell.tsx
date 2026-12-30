@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useAuth } from "./AuthContext";
 
 type NavItem = {
   label: string;
@@ -16,11 +17,6 @@ const primaryNavigation: NavItem[] = [
   { label: 'Templates', href: '/templates', icon: 'templates' },
   { label: 'Optimize', href: '/', icon: 'optimize' },
   { label: 'History', href: '/resumes/history', icon: 'history' },
-];
-
-const accountNavigation: NavItem[] = [
-  { label: 'Profile', href: '/profile', icon: 'profile' },
-  { label: 'Settings', href: '/dashboard/settings', icon: 'settings' },
 ];
 
 function Icon({ name }: { name: NavItem['icon'] }) {
@@ -56,8 +52,6 @@ function getPageTitle(pathname: string) {
   if (pathname.startsWith('/templates')) return 'Templates';
   if (pathname.startsWith('/jobs')) return 'Add a job';
   if (pathname.startsWith('/tailor')) return 'Review & optimize';
-  if (pathname.startsWith('/dashboard/settings')) return 'Settings';
-  if (pathname.startsWith('/profile')) return 'Profile';
   return 'Workspace';
 }
 
@@ -73,6 +67,7 @@ function isActive(pathname: string, href?: string) {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { displayName, signOut } = useAuth();
 
   useEffect(() => {
     setMobileOpen(false);
@@ -126,10 +121,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span className="app-nav-label">Workspace</span>
             {navigation(primaryNavigation)}
           </div>
-          <div className="app-nav-section app-account-section">
-            <span className="app-nav-label">Account</span>
-            {navigation(accountNavigation)}
-          </div>
         </nav>
 
         <div className="app-sidebar-footer">
@@ -164,7 +155,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <div className="app-header-actions">
             <Link href="/" className="app-header-action">Optimize resume</Link>
-            <span className="app-header-avatar" title="CareerCompiler workspace">CC</span>
+            <span className="app-header-avatar" title={displayName}>
+              {displayName.charAt(0).toUpperCase()}
+            </span>
+            <button
+              onClick={signOut}
+              className="app-header-action app-signout-button"
+              aria-label="Sign out"
+              style={{
+                padding: "0.5rem 1rem",
+                background: "transparent",
+                border: "none",
+                color: "var(--color-text)",
+                cursor: "pointer",
+              }}
+            >
+              Sign Out
+            </button>
           </div>
         </header>
 

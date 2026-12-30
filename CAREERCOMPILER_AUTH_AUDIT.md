@@ -162,11 +162,12 @@ Scope discipline: this is **auth + isolation + shell consistency + account manag
 - Delete the inline gate CSS; add auth styles to `globals.css` on existing tokens.
 - **Files:** `app/layout.tsx`, `components/AuthGate.tsx`, `components/AppShell.tsx`, new `(auth)/` group layouts, `app/globals.css`.
 
-### Phase C — Authentication flows
-- New pages: login (email/password + Google), signup (name/email/password/confirm/validation), forgot password, email verification (status + resend + refresh).
-- Fix session handling: one `onAuthStateChanged` subscription at the top of the authenticated tree, no per-route remount, no flash.
-- Friendly mapping of Firebase error codes (`auth/invalid-credential`, `auth/email-already-in-use`, `auth/weak-password`, `auth/invalid-email`, `auth/network-request-failed`, `auth/user-disabled`, `auth/popup-blocked`, `auth/operation-not-allowed`).
-- **Files:** new `(auth)/login|signup|forgot-password|verify/`, `components/`, `lib/firebase.ts`.
+### Phase C — Authentication flows (Google-only)
+- One branded sign-in page `/login` (CareerCompiler branding, Google button, error states). No signup, forgot-password, or verification pages — see §8.
+- Mount **one** auth subscription once above the authenticated tree (context provider), so no route re-renders "Checking authentication…".
+- Friendly mapping for the errors that can actually occur: `auth/popup-blocked`, `auth/popup-closed-by-user`, `auth/unauthorized-domain`, `auth/network-request-failed`, `auth/operation-not-allowed`, `auth/account-exists-with-different-credential`, `auth/user-disabled`.
+- Preserve destination after sign-in; redirect signed-in users away from `/login`.
+- **Files:** new `app/login/`, new `components/AuthProvider.tsx`, `components/SigninCard.tsx`, `lib/firebase.ts`, `app/globals.css`.
 
 ### Phase D — Identity & multi-user ownership (backend)
 - Alembic migration: add `users.firebase_uid` (unique, nullable → backfilled) + `last_login_at`.
@@ -182,8 +183,8 @@ Scope discipline: this is **auth + isolation + shell consistency + account manag
 - **Files:** `routers/auth.py`, `config.py`, `tests/conftest.py`, existing test files.
 
 ### Phase F — Profile, settings, account deletion
-- Profile page backed by `/users/me` + Firebase profile (photo, verified status, created date).
-- Settings page: update name, change password (reauthenticate first), send/verify email, sign out everywhere, **delete account** with typed confirmation and re-auth.
+- Profile page backed by `/users/me` + Firebase profile: photo, name, email, account created date. (Google accounts arrive verified, so the verified badge is always on but shown.)
+- Settings page: sign out everywhere, **delete account** with typed confirmation. No change-password control — a Google account's password is changed at Google, not here.
 - Backend `DELETE /users/me`: Firebase user delete + DB cascade + file cleanup under `uploads/{user_id}/`.
 - Guard background tasks against deleted users (verify the owning record still exists before writing).
 - **Files:** `app/profile/`, `app/dashboard/settings/`, `routers/users.py`, `services/file_storage.py`.
@@ -197,10 +198,22 @@ Scope discipline: this is **auth + isolation + shell consistency + account manag
 
 ---
 
-## 8. Open questions (answers change what gets built)
+## 8. Decisions (owner's calls, 2026-12-30)
 
-1. **Where is the Firebase project config?** `apps/web/.env.local` is not on disk; `firebase.ts` reads four unset env vars, and `apps/api/.env` has no `FIREBASE_PROJECT_ID`. Tell me the project (or paste the web config's key names) and whether **email/password** is enabled in the Firebase console, or whether only Google is enabled. If email/password is off, Phase C's login/signup forms cannot work as specified.
-2. **Do you want server-side session enforcement (Next.js middleware + an http-only session cookie verified by the API), or is the current bearer-token-through-the-API-rewrite model acceptable?** Middleware gives real protected routes and no auth flicker; bearer-only is a smaller diff and keeps today's architecture. This is the decision that changes the session design most.
+These three answers set the scope. They cut roughly half of the originally requested page list.
+
+1. **Authentication provider: Google only.** No email/password provider is enabled in the Firebase console, and none will be added.
+   - Login and signup collapse into **one branded sign-in page** with the Google button. There is no separate `/signup`, no full-name/password/confirm-password form (Google supplies name and email), no password validation, and no forgot-password/reset flow — Google's own account recovery handles that.
+   - **Email verification is out of scope.** A Google sign-in always arrives with `email_verified: true` in the ID token, so there is no unverified state to render, resend, or gate on. If email/password is ever enabled, this becomes a real requirement again.
+   - "Existing account / weak password / invalid email" error states are out too. The live set is: `auth/popup-blocked`, `auth/popup-closed-by-user`, `auth/unauthorized-domain`, `auth/network-request-failed`, `auth/operation-not-allowed`, `account-exists-with-different-credential`, `auth/user-disabled`.
+2. **Session model: bearer ID token to the API through the existing `/api` rewrite.** No Next.js middleware, no session cookie. All enforcement lives in FastAPI.
+   - Consequence worth stating plainly: a middleware guard on a client-readable cookie is only a UI convenience — a caller can bypass it and hit the API directly. The security requirement ("do not rely exclusively on hiding records in the frontend") is met entirely by Phase D/E, which is where the real holes are.
+   - The auth-flicker fix therefore has to come from **one auth subscription mounted once** above the route tree, not from per-layout gates.
+3. **Legacy data: link on sign-in.** `users.id` stays the foreign key every table already uses. A new `users.firebase_uid` column (unique, indexed) is attached to an existing row when a Google sign-in's **verified** email matches that row's email. No bulk reassignment, no re-keying of `master_resumes` / `job_descriptions` / `compiled_resumes`, no touching `uploads/{user_id}/`. Accounts whose email matches nothing get a fresh `users` row keyed by their Firebase UID.
+
+### Scope that this removes
+
+Signup form, password rules, confirm-password, forgot-password, reset-password, email-verification pages, Firebase Storage rules, Firestore rules. None of these are built. They would be 5 pages and 2 rule files protecting a provider and a storage system this app does not use.
 
 ## 9. Verification performed / not performed
 

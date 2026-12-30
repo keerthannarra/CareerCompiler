@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Button } from '../../../components/Button';
+import { authenticatedDownload, authenticatedFetch } from '../../../lib/api';
 
 type DocumentItem = {
   id: string;
@@ -29,7 +30,7 @@ export default function OptimizationHistoryPage() {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch('/api/documents');
+      const response = await authenticatedFetch('/api/documents');
       if (!response.ok) throw new Error('History request failed.');
       setDocuments(await response.json());
     } catch (error) {
@@ -59,7 +60,7 @@ export default function OptimizationHistoryPage() {
     if (!confirm('Delete this optimization? This cannot be undone.')) return;
     setDeletingId(id);
     try {
-      const response = await fetch(`/api/documents/${id}`, { method: 'DELETE' });
+      const response = await authenticatedFetch(`/api/documents/${id}`, { method: 'DELETE' });
       if (!response.ok) throw new Error('Delete failed');
       setDocuments((current) => current.filter((document) => document.id !== id));
     } catch (error) {
@@ -108,7 +109,7 @@ export default function OptimizationHistoryPage() {
                   <span>{document.ats_score === null ? '—' : `${document.ats_score}%`}</span>
                   <div className="history-actions">
                     {document.master_resume_id && document.job_id && <Link href={`/tailor/${document.master_resume_id}/${document.job_id}`}>Open</Link>}
-                    {document.has_pdf && <a href={`/api/documents/${document.id}/download`} download>Download</a>}
+                    {document.has_pdf && <button type="button" onClick={() => authenticatedDownload(`/api/documents/${document.id}/download`, 'tailored_resume.pdf').catch(console.error)}>Download</button>}
                     <button type="button" onClick={() => deleteDocument(document.id)} disabled={deletingId === document.id}>{deletingId === document.id ? 'Deleting…' : 'Delete'}</button>
                   </div>
                 </article>

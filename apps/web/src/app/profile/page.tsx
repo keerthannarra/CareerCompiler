@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { authenticatedFetch } from '../../lib/api';
 import Link from 'next/link';
 
 type UserProfile = {
@@ -16,7 +17,7 @@ export default function ProfilePage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch('/api/users/me')
+    authenticatedFetch('/api/users/me')
       .then(async (response) => {
         if (!response.ok) throw new Error('Unable to load profile.');
         setProfile(await response.json());
