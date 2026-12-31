@@ -3,6 +3,11 @@
 import {
   getAuth,
   signInWithPopup,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  updateProfile,
+  sendPasswordResetEmail,
+  sendEmailVerification,
   GoogleAuthProvider,
   signOut,
   onAuthStateChanged,
@@ -92,6 +97,61 @@ export async function googleSignOut(): Promise<void> {
   await signOut(auth);
 }
 
+// --- Email & Password auth helpers -----------------------------------------
+
+export async function emailSignIn(
+  email: string,
+  password: string
+): Promise<UserCredential> {
+  if (!auth) {
+    throw new Error("Firebase Auth is not configured. Check .env.local");
+  }
+  return signInWithEmailAndPassword(auth, email.trim(), password);
+}
+
+export async function emailSignUp(
+  fullName: string,
+  email: string,
+  password: string
+): Promise<UserCredential> {
+  if (!auth) {
+    throw new Error("Firebase Auth is not configured. Check .env.local");
+  }
+  const credential = await createUserWithEmailAndPassword(
+    auth,
+    email.trim(),
+    password
+  );
+  const trimmedName = fullName.trim();
+  if (trimmedName) {
+    await updateProfile(credential.user, { displayName: trimmedName });
+  }
+  await sendEmailVerification(credential.user);
+  return credential;
+}
+
+export async function resetPassword(email: string): Promise<void> {
+  if (!auth) {
+    throw new Error("Firebase Auth is not configured. Check .env.local");
+  }
+  await sendPasswordResetEmail(auth, email.trim());
+}
+
+export async function resendVerificationEmail(): Promise<void> {
+  if (!auth || !auth.currentUser) {
+    throw new Error("No signed-in user found to verify.");
+  }
+  await sendEmailVerification(auth.currentUser);
+}
+
+export async function reloadCurrentUser(): Promise<User | null> {
+  if (!auth || !auth.currentUser) {
+    return null;
+  }
+  await auth.currentUser.reload();
+  return auth.currentUser;
+}
+
 // --- Error code helpers ----------------------------------------------------
 
 export function getAuthErrorMessage(errorCode: string): string {
@@ -105,12 +165,26 @@ export function getAuthErrorMessage(errorCode: string): string {
     case "auth/network-request-failed":
       return "Network error. Please check your connection and try again.";
     case "auth/operation-not-allowed":
-      return "Google sign-in is not enabled for this Firebase project.";
+      return "This sign-in method is not enabled for this Firebase project.";
     case "auth/account-exists-with-different-credential":
       return "An account already exists with a different credential. Sign in with the method you used to create your account.";
     case "auth/user-disabled":
       return "Your account has been disabled.";
+    case "auth/invalid-credential":
+    case "auth/wrong-password":
+    case "auth/user-not-found":
+      return "Invalid email address or password. Please check your details and try again.";
+    case "auth/email-already-in-use":
+      return "An account with this email already exists. Try signing in instead.";
+    case "auth/weak-password":
+      return "Please choose a stronger password (at least 8 characters).";
+    case "auth/invalid-email":
+      return "Please enter a valid email address.";
+    case "auth/too-many-requests":
+      return "Too many attempts. Please wait a moment before trying again.";
+    case "auth/requires-recent-login":
+      return "Please sign in again to complete this action.";
     default:
-      return "Sign in failed. Please try again.";
+      return "Authentication failed. Please try again.";
   }
 }
